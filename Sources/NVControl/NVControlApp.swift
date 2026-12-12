@@ -465,10 +465,11 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSWindowDelegate, NSMe
         mItem.isEnabled = false
         menu.addItem(mItem)
 
-        let vramStr = agentKernel.vramBudgetBytes > 0
+        let vramStr = !agentKernel.hasVRAMReading ? "— VRAM" : agentKernel.vramBudgetBytes > 0
             ? String(format: "%.0f / %.0f MiB VRAM", agentKernel.vramMappedMiB, agentKernel.vramBudgetMiB)
             : String(format: "%.0f MiB VRAM", agentKernel.vramMappedMiB)
-        let kLine = String(format: "%@  ·  Wired %.0f MiB", vramStr, agentKernel.wiredMiB)
+        let wired = agentKernel.hasWiredReading ? String(format: "%.0f MiB", agentKernel.wiredMiB) : "—"
+        let kLine = "\(vramStr)  ·  \(l10n.t("RAM Wired", "Wired")) \(wired)"
         let kItem = NSMenuItem(title: kLine, action: nil, keyEquivalent: "")
         kItem.isEnabled = false
         menu.addItem(kItem)
@@ -606,7 +607,7 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSWindowDelegate, NSMe
         window.titleVisibility = .hidden
         window.titlebarAppearsTransparent = true
         window.isMovableByWindowBackground = true
-        window.backgroundColor = NSColor(red: 0.067, green: 0.075, blue: 0.086, alpha: 1.0)
+        window.backgroundColor = NSColor(NVTheme.canvasBg)
         window.appearance = NSAppearance(named: .darkAqua)
         window.minSize = NSSize(width: 960, height: 620)
         window.delegate = self
@@ -675,7 +676,7 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSWindowDelegate, NSMe
         window.title = "NVControl"
         window.titleVisibility = .hidden
         window.titlebarAppearsTransparent = true
-        window.backgroundColor = NSColor(red: 0.067, green: 0.075, blue: 0.086, alpha: 1.0)
+        window.backgroundColor = NSColor(NVTheme.canvasBg)
         window.appearance = NSAppearance(named: .darkAqua)
         window.contentViewController = hosting
         window.minSize = targetSize
@@ -728,7 +729,7 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSWindowDelegate, NSMe
             backing: .buffered,
             defer: false
         )
-        popWin.backgroundColor = NSColor(red: 0.067, green: 0.075, blue: 0.086, alpha: 1.0)
+        popWin.backgroundColor = NSColor(NVTheme.canvasBg)
         popWin.isOpaque = true
         popWin.appearance = NSAppearance(named: .darkAqua)
         popWin.contentViewController = popHosting

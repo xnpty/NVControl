@@ -2,149 +2,149 @@ import NVControlCore
 import SwiftUI
 
 struct DashboardView: View {
-    @Bindable var viewModel: AppViewModel
-    @State private var showDlssSetupPopover: Bool = false
-    private var l: L10n { viewModel.l10n }
+    let viewModel: AppViewModel
 
     var body: some View {
         ScrollView {
-            LazyVStack(alignment: .leading, spacing: 16) {
-                gpuHeroCard
-                gaugesRow
-                liveChartAndMemoryRow
-                PerformancePresetsView(viewModel: viewModel)
+            LazyVStack(alignment: .leading, spacing: 18) {
+                GPUHeader(viewModel: viewModel)
+                LiveMetrics(viewModel: viewModel)
+                HardwareDetails(viewModel: viewModel)
+                PerformancePresetsView(viewModel: viewModel, compact: true)
             }
             .padding(.horizontal, 24)
-            .padding(.top, 18)
-            .padding(.bottom, viewModel.hasPendingChanges ? 84 : 24)
+            .padding(.vertical, 22)
+        }
+    }
+}
+
+// The fin pattern and the two fans are static geometry, independent of sensor updates.
+private struct GraphicsCardMark: View {
+    var body: some View {
+        Canvas { context, _ in
+            let edge = Color(white: 0.54)
+            let frame = Path(roundedRect: CGRect(x: 6, y: 5, width: 90, height: 38), cornerRadius: 5)
+            context.fill(frame, with: .color(NVTheme.surfaceElevated))
+            context.stroke(frame, with: .color(edge), lineWidth: 1)
+            for i in stride(from: 12, to: 91, by: 3) {
+                context.fill(Path(CGRect(x: i, y: 8, width: 1, height: 32)), with: .color(NVTheme.canvasBg))
+            }
+            for x: CGFloat in [27, 75] {
+                let ring = Path(ellipseIn: CGRect(x: x-16, y: 8, width: 32, height: 32))
+                context.fill(ring, with: .color(NVTheme.canvasBg))
+                context.stroke(ring, with: .color(edge), lineWidth: 1)
+                var fan = context
+                fan.translateBy(x: x, y: 24)
+                let blade = Path { path in
+                    path.move(to: CGPoint(x: 0, y: -4))
+                    path.addQuadCurve(to: CGPoint(x: 5, y: -13), control: CGPoint(x: 1, y: -10))
+                    path.addQuadCurve(to: CGPoint(x: 2, y: -4), control: CGPoint(x: 10, y: -10))
+                    path.closeSubpath()
+                }
+                for _ in 0..<9 {
+                    fan.fill(blade, with: .color(Color(white: 0.42)))
+                    fan.rotate(by: .degrees(40))
+                }
+                fan.fill(Path(ellipseIn: CGRect(x: -3, y: -3, width: 6, height: 6)), with: .color(edge))
+            }
+            var bracket = Path()
+            bracket.addLines([CGPoint(x: 0, y: 2), CGPoint(x: 4, y: 2), CGPoint(x: 4, y: 49)])
+            context.stroke(bracket, with: .color(edge), lineWidth: 1.5)
+            context.fill(Path(CGRect(x: 15, y: 44, width: 7, height: 3)), with: .color(edge))
+            context.fill(Path(CGRect(x: 24, y: 44, width: 32, height: 3)), with: .color(edge))
+            var trim = Path()
+            trim.addLines([CGPoint(x: 38, y: 6), CGPoint(x: 51, y: 24), CGPoint(x: 64, y: 42)])
+            trim.addLines([CGPoint(x: 38, y: 42), CGPoint(x: 51, y: 24), CGPoint(x: 64, y: 6)])
+            context.stroke(trim, with: .color(NVTheme.accent), lineWidth: 2)
+        }
+        .frame(width: 98, height: 50)
+        .accessibilityHidden(true)
+    }
+}
+
+private struct GPUHeader: View {
+    let viewModel: AppViewModel
+    @State private var showDlssSetupPopover = false
+    private var l: L10n { viewModel.l10n }
+
+    var body: some View {
+        let gpu = viewModel.gpuInfo
+        VStack(alignment: .leading, spacing: 14) {
+            HStack(spacing: 18) {
+                GraphicsCardMark()
+                VStack(alignment: .leading, spacing: 5) {
+                    Text(gpu.displayName)
+                        .font(.system(size: 22, weight: .semibold))
+                        .foregroundStyle(NVTheme.textPrimary)
+                        .textSelection(.enabled)
+                    DashboardHeroSummaryLine(viewModel: viewModel)
+                }
+                Spacer(minLength: 0)
+            }
+            ViewThatFits(in: .horizontal) {
+                HStack(spacing: 12) {
+                    capabilities.fixedSize()
+                    Spacer(minLength: 0)
+                    tests.fixedSize()
+                }
+                VStack(alignment: .leading, spacing: 10) {
+                    capabilities
+                    tests
+                }
+            }
         }
     }
 
-    // MARK: - Clean Hero Card
-
-    private var gpuHeroCard: some View {
-        ProCard(padding: 18) {
-            VStack(alignment: .leading, spacing: 14) {
-                HStack(alignment: .center, spacing: 16) {
-                    Image(nsImage: NSApp.applicationIconImage)
-                        .resizable()
-                        .interpolation(.high)
-                        .frame(width: 52, height: 52)
-                        .clipShape(RoundedRectangle(cornerRadius: 12, style: .continuous))
-
-                    VStack(alignment: .leading, spacing: 5) {
-                        HStack(spacing: 8) {
-                            Text(viewModel.gpuInfo.displayName)
-                                .font(.system(size: 17, weight: .semibold, design: .rounded))
-                                .foregroundStyle(NVTheme.textPrimary)
-                                .lineLimit(1)
-                                .minimumScaleFactor(0.85)
-                            DashboardHeroPStatePill(viewModel: viewModel)
-                        }
-
-                        DashboardHeroSummaryLine(viewModel: viewModel)
-                    }
-
-                    Spacer(minLength: 10)
-
-                    DashboardHealthBadge(viewModel: viewModel)
+    private var capabilities: some View {
+        let gpu = viewModel.gpuInfo
+        return HStack(spacing: 12) {
+            if !gpu.metalDetected && gpu.architecture == .unknown {
+                Text(l.t("Đang chờ dữ liệu GPU", "Waiting for GPU telemetry"))
+            }
+            if gpu.architecture != .unknown {
+                Text(l.archLabel(gpu.architecture))
+            }
+            if let nvrm = viewModel.loadedKexts.first(where: { $0.bundleId == "com.nullmoth.NVRM" }) {
+                Text("NVRM v\(nvrm.version)").help(nvrm.uuid)
+            }
+            if !gpu.hasTensorCores {
+                Text(l.t("GTX · Không có Tensor/RT", "GTX · No Tensor/RT"))
+            } else if gpu.dlssInstalled {
+                Text("DLSS 4").help("NGX DLSS 4 " + (gpu.dlssVersion ?? ""))
+            } else if gpu.metalDetected {
+                Button {
+                    showDlssSetupPopover.toggle()
+                } label: {
+                    Label(l.t("Chưa cài NGX DLSS · Xem cách bật", "NGX DLSS Not Installed · How to Enable"), systemImage: "arrow.down.circle")
+                        .foregroundStyle(NVTheme.warning)
                 }
-
-                HStack(spacing: 8) {
-                    StatusPill(text: l.archLabel(viewModel.gpuInfo.architecture), tone: .neutral)
-
-                    if let nvrm = viewModel.loadedKexts.first(where: { $0.bundleId == "com.nullmoth.NVRM" }) {
-                        StatusPill(text: "NVRM v\(nvrm.version) · \(nvrm.uuid.prefix(8))", tone: .neutral)
-                    }
-
-                    if !viewModel.gpuInfo.hasTensorCores {
-                        StatusPill(text: l.t("GTX · Không có Tensor/RT", "GTX · No Tensor/RT"), tone: .neutral)
-                    } else if viewModel.gpuInfo.dlssInstalled {
-                        let ver = viewModel.gpuInfo.dlssVersion.map { " \($0)" } ?? ""
-                        StatusPill(text: "NGX DLSS 4\(ver)", tone: .positive, icon: "sparkles")
-                    } else {
-                        Button {
-                            showDlssSetupPopover.toggle()
-                        } label: {
-                            StatusPill(
-                                text: l.t("Chưa cài NGX DLSS · Xem cách bật", "NGX DLSS Not Installed · How to Enable"),
-                                tone: .warning,
-                                icon: "arrow.down.circle"
-                            )
-                        }
-                        .buttonStyle(.plain)
-                        .popover(isPresented: $showDlssSetupPopover, arrowEdge: .bottom) {
-                            dlssSetupPopover
-                        }
-                    }
-
-                    if viewModel.gpuInfo.isSmallBar {
-                        StatusPill(
-                            text: l.t("Small-BAR · An toàn", "Small-BAR · Safe Mode"),
-                            tone: .warning,
-                            icon: "exclamationmark.shield"
-                        )
-                    }
-
-                    if viewModel.gpuInfo.supportsRaytracing {
-                        StatusPill(text: l.t("Ray Tracing BVH", "BVH Ray Tracing"), tone: .neutral, icon: "rays")
-                    }
-
-                    Spacer(minLength: 4)
-                }
-
-                Rectangle().fill(NVTheme.hairline).frame(height: 1)
-
-                HStack(spacing: 10) {
-                    Text(l.t("Kiểm thử trực tiếp DLSS 4 & Ray Tracing:", "Live Hardware Verification:"))
-                        .font(.system(size: 11.5))
-                        .foregroundStyle(NVTheme.textSecondary)
-                        .lineLimit(1)
-
-                    Spacer()
-
-                    Button {
-                        viewModel.openGPUDemo(mode: .dlssSplit)
-                    } label: {
-                        HStack(spacing: 6) {
-                            Image(systemName: "sparkles")
-                                .font(.system(size: 11, weight: .semibold))
-                            Text(l.t("Test DLSS 4", "Test DLSS 4"))
-                                .font(.system(size: 12, weight: .semibold))
-                        }
-                        .foregroundStyle(NVTheme.accent)
-                        .padding(.horizontal, 12)
-                        .padding(.vertical, 6)
-                        .background(NVTheme.accentSoft, in: RoundedRectangle(cornerRadius: 7, style: .continuous))
-                        .overlay(
-                            RoundedRectangle(cornerRadius: 7, style: .continuous)
-                                .strokeBorder(NVTheme.accent.opacity(0.35), lineWidth: 1)
-                        )
-                    }
-                    .buttonStyle(.plain)
-
-                    Button {
-                        viewModel.openGPUDemo(mode: .rtNative)
-                    } label: {
-                        HStack(spacing: 6) {
-                            Image(systemName: "rays")
-                                .font(.system(size: 11, weight: .medium))
-                            Text(l.t("Test Ray Tracing", "Test Ray Tracing"))
-                                .font(.system(size: 12, weight: .medium))
-                        }
-                        .foregroundStyle(NVTheme.textPrimary)
-                        .padding(.horizontal, 12)
-                        .padding(.vertical, 6)
-                        .background(NVTheme.surfaceElevated, in: RoundedRectangle(cornerRadius: 7, style: .continuous))
-                        .overlay(
-                            RoundedRectangle(cornerRadius: 7, style: .continuous)
-                                .strokeBorder(NVTheme.hairline, lineWidth: 1)
-                        )
-                    }
-                    .buttonStyle(.plain)
-                }
+                .buttonStyle(.plain)
+                .popover(isPresented: $showDlssSetupPopover, arrowEdge: .bottom) { dlssSetupPopover }
+            }
+            if gpu.isSmallBar {
+                StatusPill(text: l.t("Small-BAR · An toàn", "Small-BAR · Safe Mode"), tone: .warning)
+            }
+            if gpu.supportsRaytracing {
+                Text(l.t("Ray Tracing BVH", "BVH Ray Tracing"))
             }
         }
+        .foregroundStyle(NVTheme.textSecondary)
+        .font(.system(size: 12))
+    }
+
+    private var tests: some View {
+        HStack(spacing: 8) {
+            Button { viewModel.openGPUDemo(mode: .dlssSplit) } label: {
+                Label(l.t("Test DLSS 4", "Test DLSS 4"), systemImage: "play.fill")
+            }
+            Button { viewModel.openGPUDemo(mode: .rtNative) } label: {
+                Label(l.t("Test Ray Tracing", "Test Ray Tracing"), systemImage: "play.fill")
+            }
+        }
+        .labelStyle(.titleAndIcon)
+        .buttonStyle(ActionButtonStyle())
+        .disabled(!viewModel.gpuInfo.metalDetected)
+        .help(l.t("Kiểm thử trực tiếp DLSS 4 & Ray Tracing:", "Live Hardware Verification:"))
     }
 
     private var smArchHint: String {
@@ -162,7 +162,7 @@ struct DashboardView: View {
         let cmd = "sudo ./install.sh --dlss=yes"
         return VStack(alignment: .leading, spacing: 10) {
             HStack(spacing: 6) {
-                Image(systemName: "sparkles")
+                Image(systemName: "cpu")
                     .foregroundStyle(NVTheme.accent)
                 Text(l.t("Card có hỗ trợ DLSS 4 (Chưa cài gói NGX)", "GPU Supports DLSS 4 (NGX Runtime Not Installed)"))
                     .font(.system(size: 13, weight: .semibold))
@@ -201,7 +201,7 @@ struct DashboardView: View {
                 } label: {
                     Text(l.t("Sao chép", "Copy"))
                         .font(.system(size: 11, weight: .semibold))
-                        .foregroundStyle(.white)
+                        .foregroundStyle(NVTheme.onAccent)
                         .padding(.horizontal, 9)
                         .padding(.vertical, 4)
                         .background(NVTheme.accent, in: RoundedRectangle(cornerRadius: 6, style: .continuous))
@@ -225,316 +225,291 @@ struct DashboardView: View {
         .background(NVTheme.surface)
     }
 
-    private func heroSpec(_ text: String) -> some View {
-        Text(text)
-            .font(.system(size: 11.5))
-            .foregroundStyle(NVTheme.textSecondary)
-            .lineLimit(1)
+}
+
+private struct LiveMetrics: View {
+    let viewModel: AppViewModel
+    private var l: L10n { viewModel.l10n }
+
+    var body: some View {
+        let smi = viewModel.smi
+        let k = viewModel.kernel
+        let temp = smi.temperatureC ?? 0
+        let fan = smi.fanRPM.map {
+            $0 > 0 ? l.t("Quạt \($0) RPM", "Fan \($0) RPM") : l.t("Quạt 0 RPM / EC", "Fan 0 RPM / EC")
+        }
+        let source = smi.source == .iokit ? l.t("Cảm biến IOKit", "IOKit Thermal") : l.t("Cảm biến RUSD", "RUSD Thermal")
+        VStack(spacing: 0) {
+            HStack(spacing: 0) {
+                metric(.temp, title: l.t("Nhiệt độ GPU", "GPU Temperature"),
+                       value: smi.temperatureC.map { String(format: "%.0f", $0) }, unit: "°C",
+                       detail: fan ?? (smi.temperatureC == nil ? "—" : source),
+                       color: temp >= 88 ? NVTheme.danger : temp >= 78 ? NVTheme.warning : NVTheme.textPrimary)
+                metric(.util, title: l.t("Tải nhân GPU", "GPU Core Load"),
+                       value: smi.gpuUtilPct.map(String.init), unit: "%",
+                       detail: smi.memoryUtilPct.map { l.t("Bộ nhớ \($0)%", "Mem \($0)%") } ?? "—")
+                metric(.power, title: l.t("Công suất điện", "Power Draw"),
+                       value: smi.powerW.map { String(format: "%.1f", $0) }, unit: "W",
+                       detail: smi.pstate.map { l.t("Trạng thái \($0)", "P-State \($0)") } ?? "—")
+                metric(.wired, title: l.t("RAM Wired NVRM", "NVRM Wired RAM"),
+                       value: k.hasWiredReading ? String(format: "%.0f", k.wiredMiB) : nil, unit: "MiB",
+                       detail: k.hasSwapReading ? String(format: "Swap %.0f MiB", k.swapUsedMB) : "—",
+                       color: k.swapUsedMB >= 128 ? NVTheme.warning : NVTheme.textPrimary)
+            }
+            TelemetryChart(viewModel: viewModel)
+                .padding(.horizontal, 18)
+                .padding(.vertical, 16)
+        }
+        .background(NVTheme.surface, in: RoundedRectangle(cornerRadius: 9))
     }
 
-    // MARK: - 3 Clean Monochrome + Status Gauges
+    private func metric(_ metric: ChartMetric, title: String, value: String?, unit: String,
+                        detail: String, color: Color = NVTheme.textPrimary) -> some View {
+        let active = viewModel.selectedChart == metric
+        return Button {
+            viewModel.selectedChart = metric
+        } label: {
+            MetricReadout(title: title, value: value, unit: unit, detail: detail, color: color)
+                .padding(.horizontal, 18)
+                .padding(.vertical, 14)
+                .background(active ? Color.white.opacity(0.035) : Color.clear)
+                .overlay(alignment: .bottom) {
+                    Rectangle().fill(active ? NVTheme.accent : NVTheme.hairline).frame(height: active ? 2 : 1)
+                }
+                .contentShape(Rectangle())
+        }
+        .buttonStyle(.plain)
+        .accessibilityAddTraits(active ? .isSelected : [])
+        .help(l.t("Biểu đồ GPU", "Telemetry") + " · " + title)
+    }
+}
 
-    private var gaugesRow: some View {
-        ProCard(padding: 18) {
-            HStack(spacing: 12) {
-                let temp = viewModel.smi.temperatureC ?? 0
-                let tempTint: Color = temp >= 88 ? NVTheme.danger : (temp >= 78 ? NVTheme.warning : NVTheme.accent)
-                let tempSub = viewModel.smi.fanRPM.map {
-                    $0 > 0 ? l.t("Quạt \($0) RPM", "Fan \($0) RPM") : l.t("Quạt 0 RPM / EC", "Fan 0 RPM / EC")
-                } ?? (viewModel.smi.source == .iokit
-                    ? l.t("Cảm biến IOKit", "IOKit Thermal")
-                    : l.t("Cảm biến RUSD", "RUSD Thermal"))
-                RadialGaugeView(
-                    title: l.t("Nhiệt độ GPU", "GPU Temperature"),
-                    valueText: viewModel.smi.temperatureC.map { String(format: "%.0f°", $0) } ?? "—",
-                    unitText: "°C",
-                    subText: tempSub,
-                    progress: min(max((temp - 20) / 75.0, 0), 1),
-                    tint: tempTint
-                )
+private struct TelemetryChart: View {
+    let viewModel: AppViewModel
 
-                verticalDivider
+    private var series: (key: KeyPath<TelemetrySample, Double>, upper: Double, unit: String) {
+        switch viewModel.selectedChart {
+        case .temp: return (\.tempC, 100, "°C")
+        case .util: return (\.gpuUtilPct, 100, "%")
+        case .power: return (\.powerW, viewModel.smi.powerLimitEnforcedW ?? 100, "W")
+        case .wired: return (\.wiredMiB, viewModel.kernel.capWiredMiB, "MiB")
+        }
+    }
 
-                let power = viewModel.smi.powerW ?? 0
-                let limit = max(viewModel.smi.powerLimitEnforcedW ?? max(power, 100.0), 30.0)
-                RadialGaugeView(
-                    title: l.t("Công suất điện", "Power Draw"),
-                    valueText: viewModel.smi.powerW.map { String(format: "%.1f", $0) } ?? "—",
-                    unitText: viewModel.smi.powerLimitEnforcedW.map { String(format: "/ %.0f W", $0) } ?? "W",
-                    subText: viewModel.smi.pstate.map { l.t("Trạng thái \($0)", "P-State \($0)") } ?? l.t("Điện năng tức thời", "Instant Power"),
-                    progress: min(max(power / limit, 0), 1),
-                    tint: Color.white.opacity(0.75)
-                )
-
-                verticalDivider
-
-                let util = Double(viewModel.smi.gpuUtilPct ?? 0)
-                let utilSub: String = {
-                    let memory = viewModel.smi.memoryUtilPct.map { l.t("Bộ nhớ \($0)%", "Mem \($0)%") }
-                    if let clk = viewModel.smi.graphicsClockMHz {
-                        return "\(clk) MHz" + (memory.map { " · \($0)" } ?? "")
+    var body: some View {
+        let samples = viewModel.history
+        let (key, limit, unit) = series
+        let upper = samples.reduce(max(1, limit)) { scale, sample in
+            let value = sample[keyPath: key]
+            return value.isFinite ? max(scale, value) : scale
+        }
+        let duration = (samples.last?.timestamp.timeIntervalSince(samples.first?.timestamp ?? .now)) ?? 0
+        HStack(spacing: 12) {
+            Canvas { ctx, size in
+                let height = size.height - 10
+                let width = size.width - 6
+                var grid = Path()
+                for line in 0...4 {
+                    let y = 5 + CGFloat(line) * height / 4
+                    grid.move(to: CGPoint(x: 3, y: y))
+                    grid.addLine(to: CGPoint(x: size.width - 3, y: y))
+                }
+                ctx.stroke(grid, with: .color(Color.white.opacity(0.08)), lineWidth: 0.75)
+                guard let start = samples.first?.timestamp else { return }
+                var trace = Path()
+                var last: CGPoint?
+                for sample in samples {
+                    let value = sample[keyPath: key]
+                    guard value.isFinite else {
+                        last = nil
+                        continue
                     }
-                    if let memory { return memory }
-                    return l.t("Mức sử dụng", "Utilization")
-                }()
-                RadialGaugeView(
-                    title: l.t("Tải nhân GPU", "GPU Core Load"),
-                    valueText: viewModel.smi.gpuUtilPct.map { "\($0)" } ?? "—",
-                    unitText: "%",
-                    subText: utilSub,
-                    progress: min(max(util / 100.0, 0), 1),
-                    tint: NVTheme.accent
-                )
+                    let fraction = duration > 0 ? sample.timestamp.timeIntervalSince(start) / duration : 1
+                    let point = CGPoint(x: 3 + width * min(max(0, fraction), 1),
+                                        y: 5 + height * (1 - max(0, value) / upper))
+                    if last == nil { trace.move(to: point) } else { trace.addLine(to: point) }
+                    last = point
+                }
+                ctx.stroke(trace, with: .color(NVTheme.accent), style: StrokeStyle(lineWidth: 1.8, lineJoin: .round))
+                if let last {
+                    let dot = CGRect(x: last.x - 3, y: last.y - 3, width: 6, height: 6)
+                    ctx.fill(Path(ellipseIn: dot), with: .color(NVTheme.accent))
+                }
+            }
+            .frame(height: 112)
+            VStack(alignment: .trailing) {
+                Text(String(format: "%.0f %@", upper, unit))
+                Spacer()
+                Text(String(format: "%.0f", upper / 2))
+                Spacer()
+                Text("0")
+            }
+            .font(.system(size: 10.5).monospacedDigit())
+            .foregroundStyle(NVTheme.textTertiary)
+            .fixedSize(horizontal: true, vertical: false)
+            .frame(height: 114)
+        }
+        .accessibilityElement(children: .ignore)
+        .accessibilityLabel(viewModel.l10n.t("Biểu đồ GPU", "Telemetry"))
+        .accessibilityValue(samples.last.map { $0[keyPath: key].isFinite ? String(format: "%.1f %@", $0[keyPath: key], unit) : "—" } ?? "—")
+    }
+}
 
-                verticalDivider
+private struct HardwareDetails: View {
+    let viewModel: AppViewModel
+    private var l: L10n { viewModel.l10n }
 
-                VStack(alignment: .leading, spacing: 9) {
+    var body: some View {
+        let k = viewModel.kernel
+        let smi = viewModel.smi
+        let vram = max(k.vramBudgetMiB, Double(viewModel.gpuInfo.totalVramMB))
+        HStack(alignment: .top, spacing: 28) {
+            VStack(alignment: .leading, spacing: 16) {
+                HStack {
                     Text(l.t("Xung nhịp & Bộ mã hóa", "Clocks & Engines"))
-                        .font(.system(size: 12, weight: .semibold))
-                        .foregroundStyle(NVTheme.textSecondary)
-
-                    compactKV(l.t("Nhân đồ họa", "Graphics"), viewModel.smi.graphicsClockMHz.map { "\($0) MHz" } ?? "—")
-                    compactKV(l.t("Bộ nhớ VRAM", "Memory"), viewModel.smi.memoryClockMHz.map { "\($0) MHz" } ?? "—")
-                    let mediaText: String = {
-                        if viewModel.smi.nvencUtilPct == nil && viewModel.smi.nvdecUtilPct == nil {
-                            return "—"
-                        }
-                        return "\(viewModel.smi.nvencUtilPct ?? 0)% / \(viewModel.smi.nvdecUtilPct ?? 0)%"
-                    }()
-                    compactKV("NVENC / NVDEC", mediaText)
-
-                    HStack(spacing: 4) {
-                        let reasons = viewModel.smi.decodedThrottleReasons
-                        if reasons.isEmpty {
-                            let statusLabel: String = {
-                                switch viewModel.smi.source {
-                                case .rusd: return l.t("Không nghẽn", "No Throttle")
-                                case .iokit: return l.t("Cảm biến IOKit", "IOKit Live")
-                                case .none: return "—"
-                                }
-                            }()
-                            StatusPill(text: statusLabel, tone: .neutral)
-                        } else {
-                            ForEach(reasons.prefix(2)) { r in
-                                StatusPill(text: r.label, tone: r.isWarning ? .warning : .neutral)
-                            }
-                        }
+                    Spacer()
+                    let reasons = smi.decodedThrottleReasons
+                    if !reasons.isEmpty {
+                        Text(reasons.map(\.label).joined(separator: " · "))
+                            .foregroundStyle(reasons.contains(where: \.isWarning) ? NVTheme.warning : NVTheme.textSecondary)
+                            .font(.system(size: 11))
+                    } else if smi.throttleMask == 0 {
+                        Text(l.t("Không nghẽn", "No Throttle"))
+                            .foregroundStyle(NVTheme.textSecondary)
+                            .font(.system(size: 11))
                     }
-                    .padding(.top, 2)
                 }
-                .frame(maxWidth: .infinity, alignment: .leading)
-                .padding(.leading, 8)
+                pair(l.t("Nhân đồ họa", "Graphics"), smi.graphicsClockMHz.map { "\($0) MHz" } ?? "—")
+                pair(l.t("Bộ nhớ VRAM", "Memory"), smi.memoryClockMHz.map { "\($0) MHz" } ?? "—")
+                let enc = smi.nvencUtilPct.map { "\($0)%" } ?? "—"
+                let dec = smi.nvdecUtilPct.map { "\($0)%" } ?? "—"
+                pair("NVENC / NVDEC", "\(enc) / \(dec)")
             }
+            .frame(maxWidth: .infinity)
+            VStack(alignment: .leading, spacing: 10) {
+                Text(l.t("Bộ nhớ & Sức khỏe Kernel", "Memory & Kernel Health"))
+                meter(l.t("VRAM đã ánh xạ (NVRMFB)", "Mapped VRAM (NVRMFB)"),
+                      current: k.hasVRAMReading ? k.vramMappedMiB : nil, capacity: vram)
+                meter(l.t("RAM Wired của NVRM (vạch trắng = đỉnh)", "NVRM Wired RAM (white = peak)"),
+                      current: k.hasWiredReading ? k.wiredMiB : nil, capacity: k.capWiredMiB, peak: k.peakWiredMiB)
+                HStack(spacing: 18) {
+                    pair(l.t("Độ trễ Flip TB", "Avg Flip"), k.flipCount > 0 ? String(format: "%.0f µs", k.avgFlipUs) : "—", warning: k.avgFlipUs >= 2000)
+                    pair(l.t("GPU Timeouts", "Timeouts"), k.hasHealthReadings ? "\(k.surfaceGpuTimeouts)" : "—", warning: k.surfaceGpuTimeouts > 0)
+                }
+            }
+            .frame(maxWidth: .infinity)
         }
+        .font(.system(size: 13, weight: .semibold))
+        .foregroundStyle(NVTheme.textPrimary)
     }
 
-    private var verticalDivider: some View {
-        Rectangle()
-            .fill(NVTheme.hairline)
-            .frame(width: 1, height: 102)
+    private func meter(_ title: String, current: Double?, capacity: Double, peak: Double? = nil) -> some View {
+        let known = capacity > 0 && current != nil
+        return CapacityMeterBar(
+            title: title,
+            valueLabel: current.map { known ? String(format: "%.0f / %.0f MiB", $0, capacity) : String(format: "%.0f MiB", $0) } ?? "—",
+            fraction: known ? (current ?? 0) / capacity : 0,
+            peakFraction: known ? peak.map { $0 / capacity } : nil,
+            tint: peak == nil ? NVTheme.textSecondary : NVTheme.accent
+        )
     }
 
-    private func compactKV(_ label: String, _ value: String) -> some View {
+    private func pair(_ name: String, _ value: String, warning: Bool = false) -> some View {
         HStack {
-            Text(label)
-                .font(.system(size: 11))
-                .foregroundStyle(NVTheme.textSecondary)
-            Spacer()
+            Text(name).foregroundStyle(NVTheme.textSecondary)
+            Spacer(minLength: 4)
             Text(value)
-                .font(.system(size: 11.5, weight: .medium, design: .rounded).monospacedDigit())
-                .foregroundStyle(NVTheme.textPrimary)
-        }
-    }
-
-    // MARK: - Chart & Memory Health
-
-    private var liveChartAndMemoryRow: some View {
-        HStack(alignment: .top, spacing: 14) {
-            ProCard(padding: 16) {
-                VStack(alignment: .leading, spacing: 12) {
-                    HStack(spacing: 6) {
-                        Text(l.t("Biểu đồ GPU", "Telemetry"))
-                            .font(.system(size: 12.5, weight: .semibold))
-                            .foregroundStyle(NVTheme.textPrimary)
-                            .lineLimit(1)
-                            .fixedSize(horizontal: true, vertical: false)
-                        Spacer(minLength: 4)
-                        ProPillSelector(
-                            options: [
-                                ("temp", l.t("Nhiệt", "Temp")),
-                                ("power", l.t("Điện", "Power")),
-                                ("util", "GPU %"),
-                                ("wired", l.t("RAM Wired", "Wired"))
-                            ],
-                            selection: Binding(
-                                get: { viewModel.selectedChart.rawValue },
-                                set: { viewModel.selectedChart = ChartMetric(rawValue: $0) ?? .temp }
-                            )
-                        )
-                    }
-
-                    switch viewModel.selectedChart {
-                    case .temp:
-                        SmoothAreaChart(values: viewModel.history.map(\.tempC), minVal: 25, maxVal: 95, tint: NVTheme.accent, unit: "°C")
-                    case .power:
-                        SmoothAreaChart(values: viewModel.history.map(\.powerW), minVal: 0, maxVal: max(viewModel.smi.powerLimitEnforcedW ?? 110, 40), tint: Color.white.opacity(0.75), unit: "W")
-                    case .util:
-                        SmoothAreaChart(values: viewModel.history.map(\.gpuUtilPct), minVal: 0, maxVal: 100, tint: NVTheme.accent, unit: "%")
-                    case .wired:
-                        SmoothAreaChart(values: viewModel.history.map(\.wiredMiB), minVal: 0, maxVal: max(viewModel.kernel.capWiredMiB, 1024), tint: Color.white.opacity(0.75), unit: "MiB")
-                    }
-                }
-            }
-            .frame(maxWidth: .infinity)
-
-            ProCard(padding: 16) {
-                VStack(alignment: .leading, spacing: 12) {
-                    Text(l.t("Bộ nhớ & Sức khỏe Kernel", "Memory & Kernel Health"))
-                        .font(.system(size: 12.5, weight: .semibold))
-                        .foregroundStyle(NVTheme.textPrimary)
-
-                    let vramCap = max(viewModel.kernel.vramBudgetMiB, Double(max(viewModel.gpuInfo.vramMB, 1024)))
-                    CapacityMeterBar(
-                        title: l.t("VRAM đã ánh xạ (NVRMFB)", "Mapped VRAM (NVRMFB)"),
-                        valueLabel: String(format: "%.0f / %.0f MiB", viewModel.kernel.vramMappedMiB, vramCap),
-                        fraction: viewModel.kernel.vramMappedMiB / vramCap,
-                        peakFraction: nil,
-                        tint: Color.white.opacity(0.65)
-                    )
-
-                    let wiredCap = max(viewModel.kernel.capWiredMiB, 1024)
-                    CapacityMeterBar(
-                        title: l.t("RAM Wired của NVRM (vạch trắng = đỉnh)", "NVRM Wired RAM (white = peak)"),
-                        valueLabel: String(format: "%.0f / %.0f MiB", viewModel.kernel.wiredMiB, wiredCap),
-                        fraction: viewModel.kernel.wiredMiB / wiredCap,
-                        peakFraction: viewModel.kernel.peakWiredMiB / wiredCap,
-                        tint: NVTheme.accent
-                    )
-
-                    Rectangle().fill(NVTheme.hairline).frame(height: 1)
-
-                    HStack(spacing: 8) {
-                        healthBadge(
-                            title: l.t("Độ trễ Flip TB", "Avg Flip"),
-                            value: String(format: "%.0f µs", viewModel.kernel.avgFlipUs),
-                            warning: viewModel.kernel.avgFlipUs >= 2000
-                        )
-                        healthBadge(
-                            title: l.t("GPU Timeouts", "Timeouts"),
-                            value: "\(viewModel.kernel.surfaceGpuTimeouts)",
-                            warning: viewModel.kernel.surfaceGpuTimeouts > 0
-                        )
-                        healthBadge(
-                            title: "Swap",
-                            value: String(format: "%.0f M", viewModel.kernel.swapUsedMB),
-                            warning: viewModel.kernel.swapUsedMB >= 128
-                        )
-                    }
-                }
-            }
-            .frame(maxWidth: .infinity)
-        }
-    }
-
-    private func healthBadge(title: String, value: String, warning: Bool) -> some View {
-        VStack(alignment: .leading, spacing: 2) {
-            Text(title)
-                .font(.system(size: 10))
-                .foregroundStyle(NVTheme.textTertiary)
-            Text(value)
-                .font(.system(size: 12.5, weight: .semibold, design: .rounded).monospacedDigit())
+                .monospacedDigit()
                 .foregroundStyle(warning ? NVTheme.warning : NVTheme.textPrimary)
+                .fixedSize()
         }
-        .frame(maxWidth: .infinity, alignment: .leading)
-        .padding(.horizontal, 10)
-        .padding(.vertical, 7)
-        .background(NVTheme.canvasBg, in: RoundedRectangle(cornerRadius: 8, style: .continuous))
-        .overlay(RoundedRectangle(cornerRadius: 8, style: .continuous).strokeBorder(NVTheme.hairline, lineWidth: 1))
+        .font(.system(size: 12))
     }
 }
 
 struct PerformancePresetsView: View {
-    @Bindable var viewModel: AppViewModel
+    let viewModel: AppViewModel
+    var compact = false
     private var l: L10n { viewModel.l10n }
 
     var body: some View {
+        let presets = viewModel.presets
+        let active = presets.first(where: viewModel.matchesPreset)
+        let staged = active?.values.keys.contains { viewModel.savedValues[$0] != viewModel.value(for: $0) } == true
         VStack(alignment: .leading, spacing: 10) {
-            if viewModel.driver == nil {
-                ProgressView().controlSize(.small)
-            } else if viewModel.driver?.conf == nil || viewModel.driver?.supportedIDs.isEmpty == true {
-                Text(l.unavailable).foregroundStyle(NVTheme.warning)
+            HStack(spacing: 8) {
+                Text(l.t("Cấu hình nhanh", "Quick Presets"))
+                    .font(.system(size: 13, weight: .semibold))
+                    .foregroundStyle(NVTheme.textPrimary)
+                if viewModel.driver == nil {
+                    ProgressView().controlSize(.small)
+                } else if viewModel.driver?.conf == nil || viewModel.driver?.supportedIDs.isEmpty == true {
+                    Text(l.unavailable).foregroundStyle(NVTheme.warning)
+                } else if active != nil {
+                    StatusPill(text: staged ? l.t("Chưa lưu", "Unsaved") : l.t("Đã lưu", "Saved"),
+                               tone: staged ? .warning : .neutral)
+                }
+            }
+            LazyVGrid(columns: Array(repeating: GridItem(.flexible(), spacing: 8), count: compact ? 4 : 2), spacing: 8) {
+                ForEach(presets) { preset in
+                    let selected = active?.id == preset.id
+                    let available = viewModel.canSelect(preset)
+                    Button {
+                        viewModel.applyPreset(preset)
+                    } label: {
+                        HStack(alignment: compact ? .center : .top, spacing: 9) {
+                            Image(systemName: selected ? "checkmark.circle.fill" : preset.icon)
+                                .font(.system(size: 14))
+                                .foregroundStyle(selected ? NVTheme.accent : NVTheme.textSecondary)
+                                .frame(width: 18)
+                            VStack(alignment: .leading, spacing: 5) {
+                                Text(l.presetName(preset))
+                                    .font(.system(size: 13, weight: .medium))
+                                    .foregroundStyle(NVTheme.textPrimary)
+                                if !compact {
+                                    Text(l.presetSubtitle(preset))
+                                        .font(.system(size: 12))
+                                        .foregroundStyle(NVTheme.textSecondary)
+                                }
+                            }
+                            .multilineTextAlignment(.leading)
+                            .fixedSize(horizontal: false, vertical: true)
+                            Spacer(minLength: 0)
+                        }
+                        .padding(.horizontal, 12)
+                        .padding(.vertical, 11)
+                        .frame(maxWidth: .infinity, minHeight: compact ? 54 : 82, alignment: .leading)
+                        .background(selected ? NVTheme.accentSoft : NVTheme.surface, in: RoundedRectangle(cornerRadius: 7))
+                        .overlay {
+                            if selected { RoundedRectangle(cornerRadius: 7).strokeBorder(NVTheme.accent.opacity(0.7)) }
+                        }
+                        .contentShape(Rectangle())
+                    }
+                    .buttonStyle(PresetButtonStyle(selected: selected))
+                    .accessibilityAddTraits(selected ? .isSelected : [])
+                    .disabled(!available || (selected && preset.id == "safe-stock"))
+                    .help(available ? l.presetSubtitle(preset) : l.unavailable)
+                }
             }
             Text(l.t("Chọn cấu hình rồi bấm Xem & Áp dụng để lưu. Bấm lại cấu hình đã chọn để về mặc định.",
                      "Choose a preset, then Review & Apply to save. Click the selected preset again to restore defaults."))
-                .font(.callout)
+                .font(.system(size: 11.5))
                 .foregroundStyle(NVTheme.textSecondary)
-
-            LazyVGrid(columns: [GridItem(.flexible()), GridItem(.flexible())], spacing: 12) {
-                ForEach(viewModel.presets) { preset in
-                    let active = viewModel.matchesPreset(preset)
-                    let staged = active && preset.values.keys.contains { viewModel.savedValues[$0] != viewModel.value(for: $0) }
-                    Button {
-                        withAnimation(.easeOut(duration: 0.14)) {
-                            viewModel.applyPreset(preset)
-                        }
-                    } label: {
-                        ProCard(padding: 14, isHighlighted: active) {
-                            HStack(alignment: .top, spacing: 12) {
-                                Image(systemName: preset.icon)
-                                    .font(.system(size: 14.5, weight: .medium))
-                                    .foregroundStyle(active ? NVTheme.accent : NVTheme.textSecondary)
-                                    .frame(width: 32, height: 32)
-                                    .background(
-                                        active ? NVTheme.accentSoft : NVTheme.surfaceElevated,
-                                        in: RoundedRectangle(cornerRadius: 8, style: .continuous)
-                                    )
-                                VStack(alignment: .leading, spacing: 3) {
-                                    HStack {
-                                        Text(l.presetName(preset))
-                                            .font(.system(size: 13, weight: .semibold))
-                                            .foregroundStyle(NVTheme.textPrimary)
-                                        Spacer()
-                                        if active {
-                                            StatusPill(
-                                                text: staged ? l.t("Chưa lưu", "Unsaved") : l.t("Đã lưu", "Saved"),
-                                                tone: staged ? .warning : .positive
-                                            )
-                                        }
-                                    }
-                                    Text(l.presetSubtitle(preset))
-                                        .font(.system(size: 11.5))
-                                        .foregroundStyle(NVTheme.textSecondary)
-                                        .multilineTextAlignment(.leading)
-                                        .fixedSize(horizontal: false, vertical: true)
-                                }
-                                .frame(maxWidth: .infinity, alignment: .leading)
-                            }
-                            .frame(maxWidth: .infinity, minHeight: 62, alignment: .topLeading)
-                            .contentShape(Rectangle())
-                        }
-                    }
-                    .buttonStyle(.plain)
-                    .accessibilityAddTraits(active ? .isSelected : [])
-                    .disabled(!viewModel.canSelect(preset) || (active && preset.id == "safe-stock"))
-                    .help(viewModel.canSelect(preset) ? l.presetSubtitle(preset) : l.unavailable)
-                }
-            }
         }
     }
 }
 
-private struct DashboardHeroPStatePill: View {
-    @Bindable var viewModel: AppViewModel
+private struct PresetButtonStyle: ButtonStyle {
+    let selected: Bool
+    @Environment(\.isEnabled) private var enabled
 
-    var body: some View {
-        if let ps = viewModel.smi.pstate {
-            StatusPill(text: ps, tone: .neutral)
-        }
+    func makeBody(configuration: Configuration) -> some View {
+        configuration.label.opacity(!enabled && !selected ? 0.52 : configuration.isPressed ? 0.75 : 1)
     }
 }
 
 private struct DashboardHeroSummaryLine: View {
-    @Bindable var viewModel: AppViewModel
+    let viewModel: AppViewModel
 
     var body: some View {
         let l = viewModel.l10n
@@ -568,18 +543,19 @@ private struct DashboardHeroSummaryLine: View {
             return parts.joined(separator: "  ·  ")
         }()
 
-        Text(line)
-            .font(.system(size: 11.5))
-            .foregroundStyle(NVTheme.textSecondary)
-            .lineLimit(1)
-            .minimumScaleFactor(0.85)
-            .help(l.t("Metal = recommendedMaxWorkingSetSize: mức bộ nhớ Metal khuyến nghị cho một ứng dụng, không phải tổng VRAM",
-                      "Metal = recommendedMaxWorkingSetSize: the memory Metal recommends one app stay within, not the card's total VRAM"))
+        if !line.isEmpty {
+            Text(line)
+                .font(.system(size: 11.5))
+                .foregroundStyle(NVTheme.textSecondary)
+                .fixedSize(horizontal: false, vertical: true)
+                .help(l.t("Metal = recommendedMaxWorkingSetSize: mức bộ nhớ Metal khuyến nghị cho một ứng dụng, không phải tổng VRAM",
+                          "Metal = recommendedMaxWorkingSetSize: the memory Metal recommends one app stay within, not the card's total VRAM"))
+        }
     }
 }
 
-private struct DashboardHealthBadge: View {
-    @Bindable var viewModel: AppViewModel
+struct DashboardHealthBadge: View {
+    let viewModel: AppViewModel
 
     var body: some View {
         let l = viewModel.l10n
@@ -605,18 +581,19 @@ private struct DashboardHealthBadge: View {
             }
         }()
 
-        VStack(alignment: .trailing, spacing: 5) {
-            StatusPill(
-                text: healthy ? l.t("Driver ổn định", "Driver Healthy") : l.t("Cần kiểm tra", "Check Health"),
-                tone: healthy ? .positive : .warning,
-                icon: healthy ? "checkmark.circle.fill" : "exclamationmark.triangle.fill"
-            )
-            .help(healthTooltip)
-            Text(telemetryLabel)
-                .font(.system(size: 10.5))
-                .foregroundStyle(NVTheme.textTertiary)
-                .lineLimit(1)
+        VStack(alignment: .trailing, spacing: 2) {
+            if viewModel.kernel.hasHealthReadings {
+                Label(healthy ? l.t("Driver ổn định", "Driver Healthy") : l.t("Cần kiểm tra", "Check Health"),
+                      systemImage: healthy ? "checkmark.circle" : "exclamationmark.triangle")
+                    .font(.system(size: 12, weight: .medium))
+                    .foregroundStyle(healthy ? NVTheme.accent : NVTheme.warning)
+                    .help(healthTooltip)
+            }
+            if viewModel.kernel.hasWiredReading || viewModel.smi.available || viewModel.smiPath != nil {
+                Text(telemetryLabel)
+                    .font(.system(size: 11.5))
+                    .foregroundStyle(NVTheme.textSecondary)
+            }
         }
-        .fixedSize(horizontal: true, vertical: false)
     }
 }

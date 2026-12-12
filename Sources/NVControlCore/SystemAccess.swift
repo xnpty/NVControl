@@ -182,14 +182,24 @@ public enum SystemAccess {
 
     public static func readKernelTelemetry() -> KernelTelemetry {
         var t = KernelTelemetry()
-        t.wiredPages = readSysctlUInt64("debug.nvrm_sys_wired_pages") ?? 0
+        if let value = readSysctlUInt64("debug.nvrm_sys_wired_pages") {
+            t.hasWiredReading = true
+            t.wiredPages = value
+        }
         t.peakWiredPages = readSysctlUInt64("debug.nvrm_sys_peak_pages") ?? 0
         t.capWiredPages = readSysctlUInt64("debug.nvrm_sys_cap_pages") ?? 0
-        t.refusedWiredAllocs = readSysctlUInt64("debug.nvrm_sys_refused") ?? 0
-        t.surfaceGpuTimeouts = readSysctlUInt64("debug.nvaccel_surface_gpu_timeouts") ?? 0
-        t.surfaceGpuWaits = readSysctlUInt64("debug.nvaccel_surface_gpu_waits") ?? 0
+        let refusedWiredAllocs = readSysctlUInt64("debug.nvrm_sys_refused")
+        t.refusedWiredAllocs = refusedWiredAllocs ?? 0
+        let surfaceGpuTimeouts = readSysctlUInt64("debug.nvaccel_surface_gpu_timeouts")
+        t.surfaceGpuTimeouts = surfaceGpuTimeouts ?? 0
+        let surfaceGpuWaits = readSysctlUInt64("debug.nvaccel_surface_gpu_waits")
+        t.surfaceGpuWaits = surfaceGpuWaits ?? 0
+        t.hasHealthReadings = refusedWiredAllocs != nil && surfaceGpuTimeouts != nil && surfaceGpuWaits != nil
         t.surfaceGpuWaitMaxUs = readSysctlUInt64("debug.nvaccel_surface_gpu_wait_max_us") ?? 0
-        t.vramMappedBytes = readSysctlUInt64("debug.nvrmfb_vram_mapped_bytes") ?? 0
+        if let value = readSysctlUInt64("debug.nvrmfb_vram_mapped_bytes") {
+            t.hasVRAMReading = true
+            t.vramMappedBytes = value
+        }
         t.vramBudgetBytes = readSysctlUInt64("debug.nvrmfb_vram_budget_bytes") ?? 0
         t.vramDisplayBytes = readSysctlUInt64("debug.nvrmfb_vram_display_bytes") ?? 0
         t.flipCount = readSysctlUInt64("debug.nvrmfb_flip_n") ?? 0
@@ -209,6 +219,7 @@ public enum SystemAccess {
         var swap = xsw_usage()
         var swapSize = MemoryLayout<xsw_usage>.size
         if sysctlbyname("vm.swapusage", &swap, &swapSize, nil, 0) == 0 {
+            t.hasSwapReading = true
             t.swapUsedMB = Double(swap.xsu_used) / (1024.0 * 1024.0)
             t.swapTotalMB = Double(swap.xsu_total) / (1024.0 * 1024.0)
         }

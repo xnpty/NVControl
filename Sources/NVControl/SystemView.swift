@@ -22,7 +22,7 @@ struct SystemView: View {
             }
             .padding(.horizontal, 24)
             .padding(.top, 18)
-            .padding(.bottom, viewModel.hasPendingChanges ? 84 : 24)
+            .padding(.bottom, 24)
         }
         .alert(
             l.t("Khôi phục bản sao lưu?", "Restore Backup?"),
@@ -192,7 +192,7 @@ struct SystemView: View {
                         } label: {
                             Text(l.t("Tải .dmg", "Download .dmg"))
                                 .font(.system(size: 12, weight: .semibold))
-                                .foregroundStyle(.white)
+                                .foregroundStyle(NVTheme.onAccent)
                                 .padding(.horizontal, 11)
                                 .padding(.vertical, 6)
                                 .background(NVTheme.accent, in: RoundedRectangle(cornerRadius: 7, style: .continuous))
@@ -304,7 +304,7 @@ struct SystemView: View {
                 } label: {
                     Text(l.t("Xuất báo cáo…", "Export Report…"))
                         .font(.system(size: 12, weight: .semibold))
-                        .foregroundStyle(.white)
+                        .foregroundStyle(NVTheme.onAccent)
                         .padding(.horizontal, 14)
                         .padding(.vertical, 7)
                         .background(NVTheme.accent, in: RoundedRectangle(cornerRadius: 7, style: .continuous))

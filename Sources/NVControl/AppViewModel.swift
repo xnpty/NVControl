@@ -19,8 +19,8 @@ enum SidebarTab: String, CaseIterable, Identifiable {
         case .dashboard: return "gauge.with.dots.needle.67percent"
         case .display: return "display"
         case .performance: return "slider.horizontal.3"
-        case .programs: return "square.grid.2x2.fill"
-        case .system: return "wrench.and.screwdriver.fill"
+        case .programs: return "square.grid.2x2"
+        case .system: return "gearshape"
         }
     }
 }
@@ -466,6 +466,7 @@ final class AppViewModel {
                 let (k, iokit) = await Task.detached(priority: .utility) {
                     (SystemAccess.readKernelTelemetry(), SystemAccess.readIOKitGpuTelemetry())
                 }.value
+                guard !Task.isCancelled else { return }
                 if self.isMainWindowVisible && self.selectedTab == .performance {
                     let controls = SystemAccess.readLiveKernelControls()
                     if controls != self.liveControls { self.liveControls = controls }
@@ -478,7 +479,7 @@ final class AppViewModel {
                     if self.smi != merged {
                         self.smi = merged
                     }
-                } else if iokit.available, self.smi != iokit {
+                } else if self.smi != iokit {
                     self.smi = iokit
                 }
                 if self.isMainWindowVisible {
@@ -502,6 +503,7 @@ final class AppViewModel {
                 while !Task.isCancelled {
                     guard let self else { return }
                     let snap = await SystemAccess.pollSmi(smiPath: self.smiPath, gpuIndex: 0)
+                    guard !Task.isCancelled else { return }
                     if snap.source == .rusd {
                         self.rusdConsecutiveFailures = 0
                         self.latestRusdSnap = snap
@@ -511,7 +513,7 @@ final class AppViewModel {
                     } else {
                         self.rusdConsecutiveFailures += 1
                         self.latestRusdSnap = nil
-                        if snap.available, self.smi != snap {
+                        if self.smi != snap {
                             self.smi = snap
                         }
                     }
@@ -529,16 +531,8 @@ final class AppViewModel {
     }
 
     private func appendHistorySample() {
-        let sample = TelemetrySample(
-            tempC: smi.temperatureC ?? 0,
-            powerW: smi.powerW ?? 0,
-            gpuUtilPct: Double(smi.gpuUtilPct ?? 0),
-            wiredMiB: kernel.wiredMiB
-        )
-        history.append(sample)
-        if history.count > 60 {
-            history.removeFirst(history.count - 60)
-        }
+        if history.count >= 60 { history.removeFirst(history.count - 59) }
+        history.append(TelemetrySample(smi: smi, kernel: kernel))
     }
 
     func refreshDisplays() {

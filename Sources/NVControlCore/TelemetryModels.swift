@@ -149,6 +149,10 @@ public struct SmiSnapshot: Equatable, Sendable {
 }
 
 public struct KernelTelemetry: Equatable, Sendable {
+    public var hasWiredReading = false
+    public var hasHealthReadings = false
+    public var hasVRAMReading = false
+    public var hasSwapReading = false
     public var wiredPages: UInt64 = 0
     public var peakWiredPages: UInt64 = 0
     public var capWiredPages: UInt64 = 0
@@ -399,6 +403,13 @@ public struct TelemetrySample: Identifiable, Sendable {
     public let powerW: Double
     public let gpuUtilPct: Double
     public let wiredMiB: Double
+
+    /// Keep missing readings as gaps in the graph. A measured zero is valid.
+    public init(smi: SmiSnapshot, kernel: KernelTelemetry) {
+        self.init(tempC: smi.temperatureC ?? .nan, powerW: smi.powerW ?? .nan,
+                  gpuUtilPct: smi.gpuUtilPct.map(Double.init) ?? .nan,
+                  wiredMiB: kernel.hasWiredReading ? kernel.wiredMiB : .nan)
+    }
 
     public init(timestamp: Date = Date(), tempC: Double, powerW: Double, gpuUtilPct: Double, wiredMiB: Double) {
         self.timestamp = timestamp

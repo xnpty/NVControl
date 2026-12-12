@@ -5,6 +5,7 @@ struct PerformanceView: View {
     @Bindable var viewModel: AppViewModel
     private var l: L10n { viewModel.l10n }
 
+    @FocusState private var searching: Bool
     @AppStorage("NVControl.performance.advanced") private var advanced = false
 
     var body: some View {
@@ -40,7 +41,7 @@ struct PerformanceView: View {
                     }
                 }
                 .padding(.horizontal, 24)
-                .padding(.bottom, viewModel.hasPendingChanges ? 84 : 24)
+                .padding(.bottom, 24)
             }
             .id(search.isEmpty ? (advanced ? "advanced" : "basic") : "results")
         }
@@ -56,7 +57,8 @@ struct PerformanceView: View {
                 text: $viewModel.performanceSearchText
             )
             .textFieldStyle(.plain)
-            .font(.system(size: 12.5))
+            .focused($searching)
+            .font(.system(size: 13))
             if !viewModel.performanceSearchText.isEmpty {
                 Button {
                     viewModel.performanceSearchText = ""
@@ -72,7 +74,14 @@ struct PerformanceView: View {
         .padding(.horizontal, 12)
         .padding(.vertical, 8)
         .background(NVTheme.surface, in: RoundedRectangle(cornerRadius: 9, style: .continuous))
-        .overlay(RoundedRectangle(cornerRadius: 9, style: .continuous).strokeBorder(NVTheme.hairline, lineWidth: 1))
+        .overlay(RoundedRectangle(cornerRadius: 9, style: .continuous)
+            .strokeBorder(searching ? NVTheme.accent : NVTheme.hairline, lineWidth: 1))
+        .background {
+            Button("") { searching = true }
+                .keyboardShortcut("f", modifiers: .command)
+                .accessibilityHidden(true)
+                .hidden()
+        }
     }
 
     @ViewBuilder
@@ -98,7 +107,7 @@ struct PerformanceView: View {
         } label: {
             ProCard(padding: 13) {
                 HStack(spacing: 9) {
-                    Image(systemName: tab.icon).foregroundStyle(NVTheme.accent)
+                    Image(systemName: tab.icon).foregroundStyle(NVTheme.textSecondary)
                     Text(title).font(.system(size: 12.5, weight: .medium))
                     Spacer()
                     Image(systemName: "chevron.right").foregroundStyle(NVTheme.textSecondary)

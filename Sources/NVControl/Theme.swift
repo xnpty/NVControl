@@ -2,46 +2,51 @@ import NVControlCore
 import SwiftUI
 
 enum NVTheme {
-    // Neutral Apple-Pro Dark Graphite Palette
-    static let canvasBg = Color(red: 0.067, green: 0.075, blue: 0.086)        // #111316
-    static let sidebarBg = Color(red: 0.082, green: 0.090, blue: 0.104)       // #15171B
-    static let surface = Color(red: 0.102, green: 0.114, blue: 0.130)         // #1A1D21
-    static let surfaceElevated = Color(red: 0.145, green: 0.161, blue: 0.184) // #25292F
-    static let controlActive = Color(red: 0.215, green: 0.239, blue: 0.275)   // #373D46
-    static let hairline = Color.white.opacity(0.075)
-    static let topRim = Color.white.opacity(0.10)
+    static let canvasBg = Color(white: 0.067)
+    static let sidebarBg = Color(white: 0.093)
+    static let surface = Color(white: 0.122)
+    static let surfaceElevated = Color(white: 0.164)
+    static let controlActive = Color(white: 0.235)
+    static let hairline = Color.white.opacity(0.095)
+    static let accent = Color(red: 118 / 255, green: 185 / 255, blue: 0)
+    static let accentSoft = accent.opacity(0.12)
+    static let onAccent = Color(white: 0.045)
+    static let warning = Color(red: 1, green: 0.72, blue: 0.32)
+    static let danger = Color(red: 1, green: 0.46, blue: 0.42)
+    static let textPrimary = Color(white: 0.96)
+    static let textSecondary = Color(white: 0.72)
+    static let textTertiary = Color(white: 0.59)
+}
 
-    // Restrained Single Signature Accent + Semantic Status Only
-    static let accent = Color(red: 0.463, green: 0.725, blue: 0.0)            // #76B900
-    static let accentSoft = Color(red: 0.463, green: 0.725, blue: 0.0).opacity(0.14)
-    static let neutralPill = Color.white.opacity(0.07)
-    static let warning = Color(red: 0.90, green: 0.62, blue: 0.18)
-    static let danger = Color(red: 0.90, green: 0.30, blue: 0.30)
+struct ActionButtonStyle: ButtonStyle {
+    var primary = false
+    @Environment(\.isEnabled) private var enabled
 
-    static let textPrimary = Color.white.opacity(0.92)
-    static let textSecondary = Color.white.opacity(0.56)
-    static let textTertiary = Color.white.opacity(0.36)
+    func makeBody(configuration: Configuration) -> some View {
+        configuration.label
+            .font(.system(size: 12, weight: primary ? .semibold : .medium))
+            .padding(.horizontal, 12)
+            .frame(minHeight: 28)
+            .foregroundStyle(primary ? NVTheme.onAccent : NVTheme.textPrimary)
+            .background(primary ? NVTheme.accent : NVTheme.surfaceElevated,
+                        in: RoundedRectangle(cornerRadius: 6, style: .continuous))
+            .opacity(!enabled ? 0.45 : configuration.isPressed ? 0.72 : 1)
+    }
 }
 
 struct ProCard<Content: View>: View {
     var padding: CGFloat = 18
-    var isHighlighted: Bool = false
     let content: Content
 
-    init(padding: CGFloat = 18, isHighlighted: Bool = false, @ViewBuilder content: () -> Content) {
+    init(padding: CGFloat = 18, @ViewBuilder content: () -> Content) {
         self.padding = padding
-        self.isHighlighted = isHighlighted
         self.content = content()
     }
 
     var body: some View {
         content
             .padding(padding)
-            .background(NVTheme.surface, in: RoundedRectangle(cornerRadius: 12, style: .continuous))
-            .overlay(
-                RoundedRectangle(cornerRadius: 12, style: .continuous)
-                    .strokeBorder(isHighlighted ? NVTheme.accent.opacity(0.55) : NVTheme.hairline, lineWidth: 1)
-            )
+            .background(NVTheme.surface, in: RoundedRectangle(cornerRadius: 9, style: .continuous))
     }
 }
 
@@ -63,11 +68,11 @@ struct ProGroupCard<Content: View>: View {
                     .font(.system(size: 11.5, weight: .semibold))
                     .foregroundStyle(NVTheme.textSecondary)
                 Text(title)
-                    .font(.system(size: 12.5, weight: .semibold))
-                    .foregroundStyle(NVTheme.textSecondary)
+                    .font(.system(size: 13, weight: .semibold))
+                    .foregroundStyle(NVTheme.textPrimary)
                 Spacer()
             }
-            .padding(.horizontal, 4)
+            .padding(.horizontal, 1)
 
             ProCard(padding: 0) {
                 content
@@ -114,13 +119,14 @@ struct StatusPill: View {
             }
             Text(text)
                 .font(.system(size: 11, weight: .medium))
-                .lineLimit(1)
+                .lineLimit(2)
+                .fixedSize(horizontal: false, vertical: true)
         }
-        .padding(.horizontal, 8)
+        .padding(.horizontal, 7)
         .padding(.vertical, 3)
         .foregroundStyle(tone.fg)
-        .background(tone.bg, in: Capsule())
-        .fixedSize(horizontal: true, vertical: false)
+        .background(tone.bg, in: RoundedRectangle(cornerRadius: 4))
+        .help(text)
     }
 }
 
@@ -145,12 +151,10 @@ struct ProPillSelector: View {
             ForEach(options, id: \.id) { opt in
                 let active = selection == opt.id
                 Button {
-                    withAnimation(.easeOut(duration: 0.14)) {
-                        selection = opt.id
-                    }
+                    selection = opt.id
                 } label: {
                     Text(opt.label)
-                        .font(.system(size: 10.5, weight: active ? .semibold : .regular))
+                        .font(.system(size: 11.5, weight: active ? .semibold : .regular))
                         .lineLimit(1)
                         .fixedSize(horizontal: true, vertical: false)
                         .foregroundStyle(active ? NVTheme.textPrimary : NVTheme.textSecondary)
@@ -163,6 +167,7 @@ struct ProPillSelector: View {
                         .contentShape(Rectangle())
                 }
                 .buttonStyle(.plain)
+                .accessibilityAddTraits(active ? .isSelected : [])
             }
         }
         .fixedSize(horizontal: true, vertical: false)
@@ -175,165 +180,37 @@ struct ProPillSelector: View {
     }
 }
 
-struct RadialGaugeView: View {
+struct MetricReadout: View {
     let title: String
-    let valueText: String
-    let unitText: String
-    let subText: String
-    let progress: Double
-    var tint: Color = NVTheme.accent
-    var size: CGFloat = 108
-
-    var body: some View {
-        VStack(spacing: 8) {
-            ZStack {
-                Canvas { ctx, sz in
-                    let center = CGPoint(x: sz.width / 2, y: sz.height / 2)
-                    let radius = min(sz.width, sz.height) / 2 - 8
-                    let startDeg: Double = 135
-                    let sweepDeg: Double = 270
-                    let clamped = min(max(progress, 0.0), 1.0)
-
-                    var bg = Path()
-                    bg.addArc(
-                        center: center,
-                        radius: radius,
-                        startAngle: .degrees(startDeg),
-                        endAngle: .degrees(startDeg + sweepDeg),
-                        clockwise: false
-                    )
-                    ctx.stroke(
-                        bg,
-                        with: .color(Color.white.opacity(0.075)),
-                        style: StrokeStyle(lineWidth: 7.5, lineCap: .round)
-                    )
-
-                    if clamped > 0.005 {
-                        var fg = Path()
-                        fg.addArc(
-                            center: center,
-                            radius: radius,
-                            startAngle: .degrees(startDeg),
-                            endAngle: .degrees(startDeg + sweepDeg * clamped),
-                            clockwise: false
-                        )
-                        ctx.stroke(
-                            fg,
-                            with: .color(tint),
-                            style: StrokeStyle(lineWidth: 7.5, lineCap: .round)
-                        )
-                    }
-                }
-                .frame(width: size, height: size)
-
-                VStack(spacing: 1) {
-                    Text(valueText)
-                        .font(.system(size: size * 0.22, weight: .semibold, design: .rounded).monospacedDigit())
-                        .foregroundStyle(NVTheme.textPrimary)
-                    Text(unitText)
-                        .font(.system(size: 10.5, weight: .medium))
-                        .foregroundStyle(NVTheme.textTertiary)
-                }
-                .offset(y: 2)
-            }
-
-            VStack(spacing: 2) {
-                Text(title)
-                    .font(.system(size: 12, weight: .medium))
-                    .foregroundStyle(NVTheme.textPrimary)
-                Text(subText)
-                    .font(.system(size: 10.5))
-                    .foregroundStyle(NVTheme.textSecondary)
-                    .lineLimit(1)
-            }
-        }
-        .frame(maxWidth: .infinity)
-    }
-}
-
-struct SmoothAreaChart: View {
-    let values: [Double]
-    let minVal: Double
-    let maxVal: Double
-    var tint: Color = NVTheme.accent
+    let value: String?
     let unit: String
+    let detail: String
+    var color: Color = NVTheme.textPrimary
 
     var body: some View {
-        ZStack(alignment: .topTrailing) {
-            Canvas { ctx, size in
-                let topPad: CGFloat = 10
-                let botPad: CGFloat = 8
-                let usableH = max(size.height - topPad - botPad, 10)
-
-                for frac in [0.0, 0.5, 1.0] {
-                    let y = topPad + CGFloat(frac) * usableH
-                    var grid = Path()
-                    grid.move(to: CGPoint(x: 0, y: y))
-                    grid.addLine(to: CGPoint(x: size.width, y: y))
-                    ctx.stroke(
-                        grid,
-                        with: .color(Color.white.opacity(0.05)),
-                        style: StrokeStyle(lineWidth: 1, dash: [3, 4])
-                    )
-                }
-
-                guard values.count >= 2 else { return }
-                let span = max(maxVal - minVal, 1.0)
-                let stepX = size.width / CGFloat(max(values.count - 1, 1))
-
-                let pts: [CGPoint] = values.enumerated().map { idx, val in
-                    let x = CGFloat(idx) * stepX
-                    let norm = min(max((val - minVal) / span, 0), 1)
-                    let y = topPad + (1 - CGFloat(norm)) * usableH
-                    return CGPoint(x: x, y: y)
-                }
-
-                var curve = Path()
-                curve.move(to: pts[0])
-                for i in 1..<pts.count {
-                    let prev = pts[i - 1]
-                    let curr = pts[i]
-                    let midX = (prev.x + curr.x) / 2
-                    curve.addCurve(
-                        to: curr,
-                        control1: CGPoint(x: midX, y: prev.y),
-                        control2: CGPoint(x: midX, y: curr.y)
-                    )
-                }
-
-                var area = curve
-                area.addLine(to: CGPoint(x: pts.last!.x, y: size.height))
-                area.addLine(to: CGPoint(x: pts.first!.x, y: size.height))
-                area.closeSubpath()
-
-                ctx.fill(
-                    area,
-                    with: .linearGradient(
-                        Gradient(colors: [tint.opacity(0.20), tint.opacity(0.01)]),
-                        startPoint: CGPoint(x: 0, y: topPad),
-                        endPoint: CGPoint(x: 0, y: size.height)
-                    )
-                )
-                ctx.stroke(curve, with: .color(tint), style: StrokeStyle(lineWidth: 1.8, lineCap: .round, lineJoin: .round))
-
-                if let last = pts.last {
-                    let dotRect = CGRect(x: last.x - 2.5, y: last.y - 2.5, width: 5, height: 5)
-                    ctx.fill(Path(ellipseIn: dotRect), with: .color(tint))
+        VStack(alignment: .leading, spacing: 5) {
+            Text(title)
+                .font(.system(size: 12, weight: .medium))
+                .foregroundStyle(NVTheme.textSecondary)
+            HStack(alignment: .firstTextBaseline, spacing: 4) {
+                Text(value ?? "—")
+                    .font(.system(size: 28, weight: .medium).monospacedDigit())
+                    .foregroundStyle(color)
+                if value != nil {
+                    Text(unit)
+                        .font(.system(size: 14))
+                        .foregroundStyle(NVTheme.textSecondary)
                 }
             }
-            .frame(height: 112)
-
-            if let latest = values.last {
-                Text(String(format: "%.0f %@", latest, unit))
-                    .font(.system(size: 10.5, weight: .semibold, design: .rounded).monospacedDigit())
-                    .foregroundStyle(NVTheme.textPrimary)
-                    .padding(.horizontal, 7)
-                    .padding(.vertical, 3)
-                    .background(NVTheme.canvasBg.opacity(0.85), in: Capsule())
-                    .overlay(Capsule().strokeBorder(NVTheme.hairline, lineWidth: 1))
-                    .padding(4)
-            }
+            Text(detail)
+                .font(.system(size: 11.5).monospacedDigit())
+                .foregroundStyle(NVTheme.textSecondary)
         }
+        .lineLimit(1)
+        .minimumScaleFactor(0.8)
+        .frame(height: 72)
+        .frame(maxWidth: .infinity, alignment: .leading)
+        .accessibilityElement(children: .combine)
     }
 }
 
@@ -348,11 +225,13 @@ struct CapacityMeterBar: View {
         VStack(alignment: .leading, spacing: 6) {
             HStack {
                 Text(title)
+                    .fixedSize(horizontal: false, vertical: true)
                     .font(.system(size: 12))
                     .foregroundStyle(NVTheme.textSecondary)
                 Spacer()
                 Text(valueLabel)
-                    .font(.system(size: 12, weight: .medium, design: .rounded).monospacedDigit())
+                    .fixedSize()
+                    .font(.system(size: 12, weight: .medium).monospacedDigit())
                     .foregroundStyle(NVTheme.textPrimary)
             }
 
@@ -366,7 +245,7 @@ struct CapacityMeterBar: View {
                         .fill(Color.white.opacity(0.075))
                     Capsule()
                         .fill(barColor)
-                        .frame(width: max(fillW, clamped > 0 ? 6 : 0))
+                        .frame(width: fillW)
                     if let peak = peakFraction, peak > 0.02 {
                         Rectangle()
                             .fill(Color.white.opacity(0.55))
@@ -375,7 +254,7 @@ struct CapacityMeterBar: View {
                     }
                 }
             }
-            .frame(height: 6)
+            .frame(height: 4)
         }
     }
 }

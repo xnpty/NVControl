@@ -36,43 +36,40 @@ struct MenuBarPopoverView: View {
             HStack(spacing: 10) {
                 let temp = viewModel.smi.temperatureC ?? 0
                 let tempTint: Color = temp >= 88 ? NVTheme.danger : (temp >= 78 ? NVTheme.warning : NVTheme.accent)
-                RadialGaugeView(
+                MetricReadout(
                     title: l.t("Nhiệt độ", "Temp"),
-                    valueText: viewModel.smi.temperatureC.map { String(format: "%.0f°", $0) } ?? "—",
-                    unitText: "°C",
-                    subText: viewModel.smi.powerW.map { String(format: "%.1f W", $0) }
+                    value: viewModel.smi.temperatureC.map { String(format: "%.0f", $0) },
+                    unit: "°C",
+                    detail: viewModel.smi.powerW.map { String(format: "%.1f W", $0) }
                         ?? (viewModel.smi.source == .iokit ? "IOKit" : "—"),
-                    progress: min(max((temp - 20) / 75.0, 0), 1),
-                    tint: tempTint,
-                    size: 84
+                    color: tempTint
                 )
 
-                Rectangle().fill(NVTheme.hairline).frame(width: 1, height: 80)
+                Rectangle().fill(NVTheme.hairline).frame(width: 1, height: 60)
 
-                let util = Double(viewModel.smi.gpuUtilPct ?? 0)
-                RadialGaugeView(
+                MetricReadout(
                     title: l.t("Tải GPU", "GPU Load"),
-                    valueText: viewModel.smi.gpuUtilPct.map { "\($0)" } ?? "—",
-                    unitText: "%",
-                    subText: viewModel.smi.graphicsClockMHz.map { "\($0) MHz" }
+                    value: viewModel.smi.gpuUtilPct.map { "\($0)" },
+                    unit: "%",
+                    detail: viewModel.smi.graphicsClockMHz.map { "\($0) MHz" }
                         ?? viewModel.smi.memoryUtilPct.map { l.t("Bộ nhớ \($0)%", "Mem \($0)%") }
-                        ?? "—",
-                    progress: min(max(util / 100.0, 0), 1),
-                    tint: Color.white.opacity(0.75),
-                    size: 84
+                        ?? "—"
                 )
             }
-            .padding(.vertical, 8)
+            .padding(12)
             .background(NVTheme.surface, in: RoundedRectangle(cornerRadius: 11, style: .continuous))
             .overlay(RoundedRectangle(cornerRadius: 11, style: .continuous).strokeBorder(NVTheme.hairline, lineWidth: 1))
 
             VStack(spacing: 8) {
-                let wiredCap = max(viewModel.kernel.capWiredMiB, 1024)
+                let wiredCap = viewModel.kernel.capWiredMiB
+                let wired = viewModel.kernel.wiredMiB
+                let hasLimit = wiredCap > 0 && viewModel.kernel.hasWiredReading
                 CapacityMeterBar(
                     title: l.t("RAM Wired NVRM", "NVRM Wired RAM"),
-                    valueLabel: String(format: "%.0f / %.0f MiB", viewModel.kernel.wiredMiB, wiredCap),
-                    fraction: viewModel.kernel.wiredMiB / wiredCap,
-                    peakFraction: viewModel.kernel.peakWiredMiB / wiredCap,
+                    valueLabel: hasLimit ? String(format: "%.0f / %.0f MiB", wired, wiredCap)
+                        : viewModel.kernel.hasWiredReading ? String(format: "%.0f MiB", wired) : "—",
+                    fraction: hasLimit ? wired / wiredCap : 0,
+                    peakFraction: hasLimit ? viewModel.kernel.peakWiredMiB / wiredCap : nil,
                     tint: NVTheme.accent
                 )
                 HStack {
@@ -80,7 +77,7 @@ struct MenuBarPopoverView: View {
                         .font(.system(size: 11))
                         .foregroundStyle(NVTheme.textSecondary)
                     Spacer()
-                    Text(String(format: "%.1f MiB", viewModel.kernel.swapUsedMB))
+                    Text(viewModel.kernel.hasSwapReading ? String(format: "%.1f MiB", viewModel.kernel.swapUsedMB) : "—")
                         .font(.system(size: 11, weight: .medium, design: .rounded).monospacedDigit())
                         .foregroundStyle(viewModel.kernel.swapUsedMB >= 128 ? NVTheme.warning : NVTheme.textSecondary)
                 }
@@ -127,7 +124,7 @@ struct MenuBarPopoverView: View {
                 Button(action: onOpenMain) {
                     Text(l.t("Mở bảng điều khiển…", "Open NVControl…"))
                         .font(.system(size: 12, weight: .semibold))
-                        .foregroundStyle(.white)
+                        .foregroundStyle(NVTheme.onAccent)
                         .padding(.horizontal, 12)
                         .padding(.vertical, 6)
                         .background(NVTheme.accent, in: RoundedRectangle(cornerRadius: 7, style: .continuous))

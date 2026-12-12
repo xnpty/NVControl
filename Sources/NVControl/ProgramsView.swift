@@ -41,7 +41,7 @@ struct ProgramsView: View {
             }
             .padding(.horizontal, 24)
             .padding(.top, 18)
-            .padding(.bottom, viewModel.hasPendingChanges ? 84 : 24)
+            .padding(.bottom, 24)
         }
     }
 
