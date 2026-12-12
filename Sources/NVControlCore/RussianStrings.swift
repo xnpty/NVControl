@@ -7,6 +7,7 @@ public enum RussianStrings {
 
     static let interface: [String: String] = [
         // Sidebar, window and toolbar
+        "Language": "Язык",
         "Detecting driver…": "Поиск драйвера…",
         "NVMTL driver not found": "NVMTL не найден",
         "Configuration unavailable": "Нет доступа к настройкам",

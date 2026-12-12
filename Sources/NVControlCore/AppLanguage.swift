@@ -3,6 +3,7 @@ public enum AppLanguage: String, CaseIterable, Identifiable, Sendable {
     case vi = "vi"
     case bn = "bn"
     case ru = "ru"
+    case zh = "zh"
 
     public static func resolve(_ code: String?) -> AppLanguage {
         code.flatMap(AppLanguage.init(rawValue:)) ?? .en
@@ -16,6 +17,7 @@ public enum AppLanguage: String, CaseIterable, Identifiable, Sendable {
         case .en: return "English"
         case .bn: return "বাংলা"
         case .ru: return "Русский"
+        case .zh: return "简体中文"
         }
     }
 }

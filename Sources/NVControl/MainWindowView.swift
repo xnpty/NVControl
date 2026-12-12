@@ -69,33 +69,29 @@ struct MainWindowView: View {
 
             // Bottom utility bar: Language + Menu Bar toggle
             HStack(spacing: 8) {
-                HStack(spacing: 2) {
-                    ForEach(AppLanguage.allCases) { lang in
-                        let active = viewModel.language == lang
-                        Button {
-                            withAnimation(.easeOut(duration: 0.14)) {
-                                viewModel.language = lang
-                            }
-                        } label: {
-                            Text(lang.shortLabel)
-                                .font(.system(size: 10.5, weight: active ? .semibold : .regular))
-                                .foregroundStyle(active ? NVTheme.textPrimary : NVTheme.textSecondary)
-                                .padding(.horizontal, 6)
-                                .padding(.vertical, 4)
-                                .background(
-                                    RoundedRectangle(cornerRadius: 5, style: .continuous)
-                                        .fill(active ? NVTheme.controlActive : Color.clear)
-                                )
+                Menu {
+                    Picker(l.t("Ngôn ngữ", "Language"), selection: $viewModel.language) {
+                        ForEach(AppLanguage.allCases) { language in
+                            Text(verbatim: language.displayName).tag(language)
                         }
-                        .buttonStyle(.plain)
-                        .accessibilityLabel(lang.displayName)
-                        .accessibilityAddTraits(active ? .isSelected : [])
-                        .help(lang.displayName)
                     }
+                    .labelsHidden()
+                    .pickerStyle(.inline)
+                } label: {
+                    Label(viewModel.language.displayName, systemImage: "globe")
+                        .labelStyle(.titleAndIcon)
+                        .font(.system(size: 12, weight: .medium))
+                        .foregroundStyle(NVTheme.textPrimary)
                 }
-                .padding(2)
-                .background(NVTheme.canvasBg, in: RoundedRectangle(cornerRadius: 7, style: .continuous))
-                .overlay(RoundedRectangle(cornerRadius: 7, style: .continuous).strokeBorder(NVTheme.hairline, lineWidth: 1))
+                .menuStyle(.borderlessButton)
+                .menuIndicator(.visible)
+                .fixedSize()
+                .padding(.horizontal, 8)
+                .frame(height: 26)
+                .background(NVTheme.surfaceElevated, in: RoundedRectangle(cornerRadius: 7, style: .continuous))
+                .accessibilityLabel(l.t("Ngôn ngữ", "Language"))
+                .accessibilityValue(viewModel.language.displayName)
+                .help(l.t("Ngôn ngữ", "Language"))
 
                 Spacer()
 
