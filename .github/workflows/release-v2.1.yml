@@ -21,23 +21,39 @@ jobs:
         with:
           ref: ${{ env.SOURCE }}
           persist-credentials: false
-      - name: Test and package the Intel build
+      - name: Test the release source on Intel
         shell: bash
         run: |
           set -euo pipefail
           test "$(git rev-parse HEAD)" = "$SOURCE"
           test "$(uname -m)" = x86_64
           swift test
+      - name: Build and sign the app
+        shell: bash
+        run: |
+          set -euo pipefail
           bash scripts/build_app.sh
           test "v$(plutil -extract CFBundleShortVersionString raw dist/NVControl.app/Contents/Info.plist)" = "$TAG"
-          bash scripts/build_dmg.sh
+      - name: Package and verify the DMG and ZIP without a Finder session
+        shell: bash
+        run: |
+          set -euo pipefail
           cd dist
           base="NVControl-${TAG}-macos-x86_64"
+          stage="$RUNNER_TEMP/installer"
+          mkdir -p "$stage"
+          ditto NVControl.app "$stage/NVControl.app"
+          ln -s /Applications "$stage/Applications"
+          diff -rq NVControl.app "$stage/NVControl.app"
+          hdiutil makehybrid -hfs -hfs-volume-name NVControl -hfs-openfolder "$stage" -o "$RUNNER_TEMP/installer.dmg" "$stage"
+          hdiutil convert "$RUNNER_TEMP/installer.dmg" -format UDZO -imagekey zlib-level=9 -o "$base.dmg"
+          ditto -c -k --sequesterRsrc --keepParent NVControl.app "$base.zip"
           hdiutil verify "$base.dmg"
           ditto -x -k "$base.zip" "$RUNNER_TEMP/verify"
           codesign --verify --deep --strict "$RUNNER_TEMP/verify/NVControl.app"
           diff -rq NVControl.app "$RUNNER_TEMP/verify/NVControl.app"
           shasum -a 256 "$base.dmg" "$base.zip" > SHA256SUMS
+          cat SHA256SUMS
       - name: Publish verified assets
         shell: bash
         env:
@@ -60,5 +76,10 @@ jobs:
           Thanks to @Druboo666 for the VRAM and Bangla contributions and @GeekAudio for the original Simplified Chinese translation.
           NOTES
           base="dist/NVControl-${TAG}-macos-x86_64"
+          if gh release view "$TAG" --json targetCommitish,isDraft,isPrerelease > "$RUNNER_TEMP/published.json" 2>/dev/null; then
+            jq -e --arg source "$SOURCE" '.targetCommitish == $source and (.isDraft or .isPrerelease | not)' "$RUNNER_TEMP/published.json"
+            echo "$TAG was already published from the same commit."
+            exit 0
+          fi
           gh release create "$TAG" "$base.dmg" "$base.zip" dist/SHA256SUMS \
             --target "$SOURCE" --title "NVControl $TAG" --latest --notes-file "$RUNNER_TEMP/notes.md"
