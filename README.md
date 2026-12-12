@@ -75,6 +75,14 @@
 
 ## Key Features
 
+### Overview and updates
+
+Select temperature, GPU load, power or wired memory to switch the live graph. A dash means the sensor has no reading. The graph keeps up to 60 samples. Use **⌘1–5** to switch tabs and **⌘R** to refresh the local driver information.
+
+In **System → Software Updates**, use **Check Now** or enable automatic checks. When a newer release is available, save or discard pending edits and choose **Update & Restart**. NVControl downloads the ZIP to disk, checks its SHA-256 against the GitHub release metadata, verifies the bundle and swaps it into the current location. The previous copy is removed when the new window opens. A failed launch triggers a rollback. The app folder must be writable.
+
+For each stable release, publish the companion ZIP from `scripts/build_dmg.sh` alongside the DMG. The tag must match the bundle version, for example `v2.1` and `NVControl-v2.1-macos-x86_64.zip`. The current ad hoc signature checks integrity. Publisher trust depends on the official GitHub repository and its release metadata.
+
 ### Live Telemetry & Menu Bar Monitor
 - **Automatic Hardware Discovery:** Uses `MTLCopyAllDevices`, IOKit `NVRM` (`nvrm-bars`), and `NVAccel` to detect GPU architecture, Tensor-Core / Ray-Tracing support, NGX DLSS runtime (`libnvidia-ngx-dlss*.so`), usable VRAM, and **Full ReBAR vs. Small-BAR (256 MB)**.
 - **Dual-Layer Sensor Pipeline:**

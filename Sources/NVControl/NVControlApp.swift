@@ -8,6 +8,11 @@ private let kFocusWindowChildNotificationName = Notification.Name("io.github.xnp
 private let kQuitAllNotificationName = Notification.Name("io.github.xnpty.NVControl.quitAll")
 private let kPrefsChangedNotificationName = Notification.Name("io.github.xnpty.NVControl.prefsChanged")
 
+private let kPauseForUpdate = Notification.Name("io.github.xnpty.NVControl.pauseForUpdate")
+private let kAgentPaused = Notification.Name("io.github.xnpty.NVControl.agentPaused")
+private let kNewWindowReady = Notification.Name("io.github.xnpty.NVControl.newWindowReady")
+private let kResumeAfterUpdate = Notification.Name("io.github.xnpty.NVControl.resumeAfterUpdate")
+
 @MainActor
 final class AppDelegate: NSObject, NSApplicationDelegate, NSWindowDelegate, NSMenuDelegate {
     private let isDemoOnlyProcess = CommandLine.arguments.contains("--demo-only")
@@ -17,6 +22,15 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSWindowDelegate, NSMe
     // Window / Demo child state (used in --ui-window or --demo-only modes)
     private var standaloneDemo: GPUDemoWindowController?
     private var mainWindow: NSWindow?
+    private static let windowLock = "io.github.xnpty.NVControl.ui.lock"
+    private static let agentLock = "io.github.xnpty.NVControl.main.lock"
+    private static let updateTokenKey = "NVCONTROL_RESTART_TOKEN"
+    private static let windowIDKey = "NVCONTROL_WINDOW_ID"
+    private var windowID: String?
+    private var handingOff = false
+    private var agentPaused = false
+    private var newWindowReady = false
+    private var restartToken: String?
     private var singleInstanceLockFD: Int32 = -1
 
     // Zero-Metal / Zero-SwiftUI Menu Bar Agent state (default process)
@@ -100,7 +114,7 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSWindowDelegate, NSMe
         if isUIWindowProcess {
             // Isolated UI window process: loads SwiftUI + Metal ONLY while the control window is open.
             // Closing the window exits this process so macOS reclaims 100% of Metal/NVK/SwiftUI RAM!
-            if !acquireLock(filename: "io.github.xnpty.NVControl.ui.lock") {
+            if !acquireLock(filename: Self.windowLock) {
                 DistributedNotificationCenter.default().postNotificationName(
                     kFocusWindowChildNotificationName,
                     object: nil,
@@ -125,13 +139,23 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSWindowDelegate, NSMe
                 object: nil
             )
 
+            windowID = ProcessInfo.processInfo.environment[Self.windowIDKey]
+            dnc.addObserver(self, selector: #selector(handleUpdateSignal(_:)), name: kAgentPaused, object: windowID)
+            dnc.addObserver(self, selector: #selector(handleUpdateSignal(_:)), name: kNewWindowReady, object: nil)
+            viewModel.restartForUpdate = { [weak self] in
+                guard let self else { throw AppUpdateError.restart }
+                try await self.restartUpdatedApp()
+            }
             viewModel.start()
             openMainWindow()
+            if mainWindow?.isVisible == true, let token = ProcessInfo.processInfo.environment[Self.updateTokenKey], UUID(uuidString: token) != nil {
+                dnc.postNotificationName(kNewWindowReady, object: token, userInfo: nil, deliverImmediately: true)
+            }
             return
         }
 
         // Default process: ultra-lightweight Zero-Metal / Zero-SwiftUI Menu Bar Agent.
-        if !acquireLock(filename: "io.github.xnpty.NVControl.main.lock") {
+        if !acquireLock(filename: Self.agentLock) {
             DistributedNotificationCenter.default().postNotificationName(
                 kReopenNotificationName,
                 object: nil,
@@ -163,6 +187,8 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSWindowDelegate, NSMe
             object: nil
         )
 
+        dnc.addObserver(self, selector: #selector(handleUpdateHandoff(_:)), name: kPauseForUpdate, object: nil)
+        dnc.addObserver(self, selector: #selector(handleUpdateHandoff(_:)), name: kResumeAfterUpdate, object: nil)
         loadAgentPrefs()
         agentSmiPath = SystemAccess.locateSmiBinary()
         setupMenuBarAgent()
@@ -175,6 +201,78 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSWindowDelegate, NSMe
         } else if !CommandLine.arguments.contains("--background") {
             launchOrFocusUIWindow()
         }
+    }
+
+    // The old menu agent and window stay alive until the new window reports readiness.
+    // Only the window owned by this agent can request a handoff.
+    @objc private func handleUpdateHandoff(_ notification: Notification) {
+        guard let child = uiWindowProcess, child.isRunning,
+              let owner = notification.object as? String, owner == windowID else { return }
+        if notification.name == kPauseForUpdate {
+            guard !handingOff else { return }
+            handingOff = true
+            releaseLock()
+            DistributedNotificationCenter.default().postNotificationName(
+                kAgentPaused, object: owner, userInfo: nil, deliverImmediately: true
+            )
+        } else if handingOff {
+            handingOff = false
+            if !acquireLock(filename: Self.agentLock) { NSApp.terminate(nil) }
+        }
+    }
+
+    @objc private func handleUpdateSignal(_ notification: Notification) {
+        if notification.name == kAgentPaused {
+            agentPaused = true
+        } else if notification.name == kNewWindowReady, notification.object as? String == restartToken {
+            newWindowReady = true
+        }
+    }
+
+    private func restartUpdatedApp() async throws {
+        let center = DistributedNotificationCenter.default()
+        guard let owner = windowID, let executable = Bundle.main.executableURL else { throw AppUpdateError.restart }
+        let token = UUID().uuidString
+        restartToken = token
+        newWindowReady = false
+        agentPaused = false
+        defer { restartToken = nil }
+        center.postNotificationName(kPauseForUpdate, object: owner, userInfo: nil, deliverImmediately: true)
+        for _ in 0..<40 where !agentPaused {
+            try? await Task.sleep(for: .milliseconds(100))
+        }
+
+        let replacement = Process()
+        replacement.executableURL = executable
+        var environment = ProcessInfo.processInfo.environment
+        environment[Self.updateTokenKey] = token
+        replacement.environment = environment
+        do {
+            guard agentPaused else { throw AppUpdateError.restart }
+            releaseLock()
+            try replacement.run()
+            for _ in 0..<200 {
+                guard replacement.isRunning else { break }
+                if newWindowReady { return }
+                try await Task.sleep(for: .milliseconds(100))
+            }
+            throw AppUpdateError.restart
+        } catch {
+            if replacement.isRunning {
+                NSRunningApplication(processIdentifier: replacement.processIdentifier)?.terminate()
+                for _ in 0..<30 where replacement.isRunning {
+                    try? await Task.sleep(for: .milliseconds(100))
+                }
+                if replacement.isRunning { replacement.terminate() }
+            }
+            if singleInstanceLockFD < 0 { _ = acquireLock(filename: Self.windowLock) }
+            center.postNotificationName(kResumeAfterUpdate, object: owner, userInfo: nil, deliverImmediately: true)
+            throw error
+        }
+    }
+
+    func windowShouldClose(_ sender: NSWindow) -> Bool {
+        !isUIWindowProcess || !viewModel.isInstallingUpdate
     }
 
     @objc private func handleDistributedReopen(_ notification: Notification) {
@@ -193,6 +291,7 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSWindowDelegate, NSMe
     }
 
     @objc private func handleQuitAllNotification(_ notification: Notification) {
+        guard !handingOff, !(isUIWindowProcess && viewModel.isInstallingUpdate) else { return }
         NSApp.terminate(nil)
     }
 
@@ -259,6 +358,7 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSWindowDelegate, NSMe
     }
 
     @objc private func quitEntireAppFromWindowChild(_ sender: Any?) {
+        guard !viewModel.isInstallingUpdate else { return }
         DistributedNotificationCenter.default().postNotificationName(
             kQuitAllNotificationName,
             object: nil,
@@ -534,10 +634,12 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSWindowDelegate, NSMe
     }
 
     @objc private func menuQuitAll(_ sender: Any?) {
+        guard !handingOff else { return }
         NSApp.terminate(nil)
     }
 
     private func launchOrFocusUIWindow() {
+        guard !handingOff else { return }
         if let running = uiWindowProcess, running.isRunning {
             DistributedNotificationCenter.default().postNotificationName(
                 kFocusWindowChildNotificationName,
@@ -553,9 +655,17 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSWindowDelegate, NSMe
         let proc = Process()
         proc.executableURL = execURL
         proc.arguments = ["--ui-window"]
+        let id = UUID().uuidString
+        windowID = id
+        var environment = ProcessInfo.processInfo.environment
+        environment[Self.windowIDKey] = id
+        proc.environment = environment
         proc.terminationHandler = { [weak self] _ in
             Task { @MainActor in
+                guard self?.windowID == id else { return }
+                self?.windowID = nil
                 self?.uiWindowProcess = nil
+                if self?.handingOff == true { NSApp.terminate(nil) }
             }
         }
         do {

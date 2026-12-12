@@ -165,6 +165,8 @@ final class AppViewModel {
         didSet { UserDefaults.standard.set(autoCheckUpdates, forKey: Self.autoUpdateKey) }
     }
     var isCheckingUpdates: Bool = false
+    private(set) var isInstallingUpdate = false
+    var restartForUpdate: (@MainActor @Sendable () async throws -> Void)?
     var availableUpdate: ReleaseInfo? = nil
     var updateStatusMessage: String? = nil
     var updateBannerDismissed: Bool = false
@@ -372,7 +374,7 @@ final class AppViewModel {
     }
 
     func checkForUpdates(manual: Bool) async {
-        guard !isCheckingUpdates else { return }
+        guard !isCheckingUpdates, !isInstallingUpdate else { return }
         isCheckingUpdates = true
         defer { isCheckingUpdates = false }
 
@@ -387,13 +389,6 @@ final class AppViewModel {
                 "Có bản cập nhật mới v\(release.version.description)",
                 "Update v\(release.version.description) is available"
             )
-            if manual {
-                showToast(
-                    l10n.t("Đã tìm thấy NVControl v\(release.version.description)! Bấm tải bộ cài .dmg ngay.",
-                           "Found NVControl v\(release.version.description)! Click to download the .dmg installer."),
-                    isError: false
-                )
-            }
         case let .upToDate(current, _):
             availableUpdate = nil
             updateStatusMessage = l10n.t(
@@ -419,9 +414,53 @@ final class AppViewModel {
         }
     }
 
-    func openUpdateDownload() {
-        guard let release = availableUpdate else { return }
-        NSWorkspace.shared.open(release.preferredDownloadURL)
+    var updateBlockedReason: String? {
+        if hasPendingChanges {
+            return l10n.t("Hãy lưu hoặc hủy các thay đổi trước khi cập nhật.", "Apply or discard your changes before updating.")
+        }
+        if isApplying || isInstallingS3Kexts || isUpdatingS3Pmset || isTogglingGameMode ||
+            isUpdatingMacOSSmoothness || showReviewSheet || demoProcess?.isRunning == true {
+            return l10n.t("Hãy đợi thao tác hiện tại hoàn tất rồi cập nhật.", "Finish the current task before updating.")
+        }
+        return nil
+    }
+
+    func installUpdate() async {
+        guard !isInstallingUpdate, !isCheckingUpdates, let release = availableUpdate, let restartForUpdate else { return }
+        if let reason = updateBlockedReason {
+            showToast(reason, isError: true)
+            return
+        }
+        bannerMessage = nil
+        isInstallingUpdate = true
+        updateBannerDismissed = false
+        defer { isInstallingUpdate = false }
+        do {
+            try await AppUpdater.install(release, restart: restartForUpdate)
+            NSApp.terminate(nil)
+        } catch {
+            let message: String
+            switch error as? AppUpdateError {
+            case .unavailable:
+                message = l10n.t("Bản phát hành thiếu gói ZIP hoặc mã SHA-256. Hãy xem ghi chú phát hành.",
+                                 "This release needs a ZIP and SHA-256 digest. See Release Notes.")
+            case .readOnly:
+                message = l10n.t("Không thể thay thế ứng dụng ở đây. Hãy mở NVControl từ thư mục có quyền ghi.",
+                                 "Cannot replace the app here. Open NVControl from a writable folder.")
+            case .integrity, .invalidApp:
+                message = l10n.t("Không xác minh được bản cập nhật. Bản đang dùng được giữ nguyên.",
+                                 "Update verification failed. The current app is unchanged.")
+            case .restart:
+                message = l10n.t("Không thể mở bản mới. Đã khôi phục bản cũ.",
+                                 "The new app could not start. The previous version was restored.")
+            case .recoveryNeeded(let backup):
+                message = l10n.t("Hãy khôi phục bản cũ từ \(backup.path)", "Restore the previous app from \(backup.path)")
+            case .download, nil:
+                message = l10n.t("Cập nhật thất bại. Hãy thử lại.", "Update failed. Please try again.")
+            }
+            updateStatusMessage = message
+            showToast(message, isError: true)
+        }
     }
 
     func openUpdateReleaseNotes() {

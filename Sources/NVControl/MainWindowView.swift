@@ -15,6 +15,7 @@ struct MainWindowView: View {
                 .frame(width: 1)
             detailArea
         }
+        .disabled(viewModel.isInstallingUpdate)
         .background(NVTheme.canvasBg)
         .preferredColorScheme(.dark)
         .sheet(isPresented: $viewModel.showReviewSheet) {
@@ -209,19 +210,7 @@ struct MainWindowView: View {
                         }
                         .buttonStyle(.plain)
 
-                        Button {
-                            viewModel.openUpdateDownload()
-                        } label: {
-                            Text(release.dmgDownloadURL != nil
-                                 ? l.t("Tải bộ cài (.dmg)", "Download .dmg")
-                                 : l.t("Tải bản mới", "Download"))
-                                .font(.system(size: 11.5, weight: .semibold))
-                                .foregroundStyle(NVTheme.onAccent)
-                                .padding(.horizontal, 11)
-                                .padding(.vertical, 4)
-                                .background(NVTheme.accent, in: RoundedRectangle(cornerRadius: 6, style: .continuous))
-                        }
-                        .buttonStyle(.plain)
+                        InstallUpdateButton(viewModel: viewModel)
 
                         Button {
                             viewModel.updateBannerDismissed = true
@@ -365,6 +354,27 @@ private struct SidebarLiveGpuSummary: View {
         .padding(.vertical, 16)
         .overlay(alignment: .top) { Rectangle().fill(NVTheme.hairline).frame(height: 1) }
         .padding(.horizontal, 16)
+    }
+}
+
+struct InstallUpdateButton: View {
+    let viewModel: AppViewModel
+
+    var body: some View {
+        let l = viewModel.l10n
+        Button {
+            Task { await viewModel.installUpdate() }
+        } label: {
+            if viewModel.isInstallingUpdate {
+                Text(l.t("Đang cập nhật…", "Updating…"))
+            } else {
+                Text(l.t("Cập nhật và mở lại", "Update & Restart"))
+            }
+        }
+        .buttonStyle(ActionButtonStyle(primary: true))
+        .disabled(viewModel.isCheckingUpdates || viewModel.isInstallingUpdate)
+        .help(viewModel.updateBlockedReason ?? l.t("Tải, kiểm tra và thay thế NVControl rồi mở lại ứng dụng.",
+                                                  "Download, verify and replace NVControl, then reopen it."))
     }
 }
 

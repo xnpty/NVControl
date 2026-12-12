@@ -187,17 +187,7 @@ struct SystemView: View {
                     Spacer()
 
                     if viewModel.availableUpdate != nil {
-                        Button {
-                            viewModel.openUpdateDownload()
-                        } label: {
-                            Text(l.t("Tải .dmg", "Download .dmg"))
-                                .font(.system(size: 12, weight: .semibold))
-                                .foregroundStyle(NVTheme.onAccent)
-                                .padding(.horizontal, 11)
-                                .padding(.vertical, 6)
-                                .background(NVTheme.accent, in: RoundedRectangle(cornerRadius: 7, style: .continuous))
-                        }
-                        .buttonStyle(.plain)
+                        InstallUpdateButton(viewModel: viewModel)
                     }
 
                     Button {

@@ -20,11 +20,11 @@ public struct AppVersion: Comparable, Hashable, Sendable, CustomStringConvertibl
         if let cutIdx = trimmed.firstIndex(where: { $0 == "-" || $0 == "+" }) {
             trimmed = String(trimmed[..<cutIdx])
         }
-        let parts = trimmed.split(separator: ".")
+        let parts = trimmed.split(separator: ".", omittingEmptySubsequences: false)
         guard !parts.isEmpty, parts.count <= 3 else { return nil }
         var nums: [Int] = []
         for p in parts {
-            guard let v = Int(p), v >= 0 else { return nil }
+            guard !p.isEmpty, p.utf8.allSatisfy({ (48...57).contains($0) }), let v = Int(p) else { return nil }
             nums.append(v)
         }
         self.major = nums[0]
@@ -51,6 +51,7 @@ public struct ReleaseInfo: Sendable, Equatable {
     public let htmlURL: URL
     public let dmgDownloadURL: URL?
     public let zipDownloadURL: URL?
+    public let zipDigest: String?
     public let publishedAt: String?
 
     public var preferredDownloadURL: URL {
@@ -65,7 +66,8 @@ public struct ReleaseInfo: Sendable, Equatable {
         htmlURL: URL,
         dmgDownloadURL: URL?,
         zipDownloadURL: URL?,
-        publishedAt: String?
+        publishedAt: String?,
+        zipDigest: String? = nil
     ) {
         self.tagName = tagName
         self.version = version
@@ -75,6 +77,7 @@ public struct ReleaseInfo: Sendable, Equatable {
         self.dmgDownloadURL = dmgDownloadURL
         self.zipDownloadURL = zipDownloadURL
         self.publishedAt = publishedAt
+        self.zipDigest = zipDigest
     }
 }
 
@@ -116,6 +119,7 @@ public enum UpdateChecker {
     private struct GitHubAssetPayload: Decodable {
         let name: String
         let browser_download_url: String
+        let digest: String?
     }
 
     private struct GitHubReleasePayload: Decodable {
@@ -138,7 +142,9 @@ public enum UpdateChecker {
             throw UpdateCheckerError.invalidPayload
         }
 
-        guard let version = AppVersion(parsing: payload.tag_name) else {
+        guard payload.draft != true, payload.prerelease != true,
+              payload.tag_name.wholeMatch(of: /[vV]?[0-9]+(?:\.[0-9]+){0,2}/) != nil,
+              let version = AppVersion(parsing: payload.tag_name) else {
             throw UpdateCheckerError.invalidVersion(payload.tag_name)
         }
         guard let htmlURL = URL(string: payload.html_url),
@@ -149,6 +155,8 @@ public enum UpdateChecker {
 
         var dmgURL: URL? = nil
         var zipURL: URL? = nil
+        var zipDigest: String?
+        let expected = "NVControl-\(payload.tag_name)-macos-x86_64.zip"
         for asset in payload.assets ?? [] {
             let lower = asset.name.lowercased()
             guard let url = URL(string: asset.browser_download_url),
@@ -157,8 +165,9 @@ public enum UpdateChecker {
             }
             if lower.hasSuffix(".dmg"), dmgURL == nil {
                 dmgURL = url
-            } else if lower.hasSuffix(".zip"), zipURL == nil {
+            } else if lower.hasSuffix(".zip"), zipURL == nil || asset.name == expected {
                 zipURL = url
+                zipDigest = asset.digest
             }
         }
 
@@ -170,7 +179,8 @@ public enum UpdateChecker {
             htmlURL: htmlURL,
             dmgDownloadURL: dmgURL,
             zipDownloadURL: zipURL,
-            publishedAt: payload.published_at
+            publishedAt: payload.published_at,
+            zipDigest: zipDigest
         )
     }
 
