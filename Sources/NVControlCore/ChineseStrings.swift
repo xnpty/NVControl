@@ -114,6 +114,8 @@ public enum ChineseStrings {
         "Memory": "显存",
         "No Throttle": "未降频",
         "IOKit Live": "IOKit 实时传感器",
+        "Mem {0}%": "显存 {0}%",
+        "Wired": "锁定内存",
         "Telemetry": "GPU 图表",
         "Temp": "温度",
         "Power": "功耗",

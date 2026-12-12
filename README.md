@@ -157,6 +157,11 @@ bash scripts/build_dmg.sh
 open dist/NVControl.app
 ```
 
+## Contributors
+
+- [@GeekAudio](https://github.com/GeekAudio) provided the [original Simplified Chinese translation](https://github.com/GeekAudio/NVControl/tree/e421938868ce7701e3b7b76d638225a023274418) adapted in [#4](https://github.com/xnpty/NVControl/pull/4).
+- [@Druboo666](https://github.com/Druboo666) added [physical VRAM reporting](https://github.com/xnpty/NVControl/pull/1) and the [Bangla translation](https://github.com/xnpty/NVControl/pull/2).
+
 ## 3D Model Credits
 
 See [CREDITS.md](CREDITS.md) for full CC BY 4.0 / open-source 3D asset attributions (Space Ship Hallway, Primary Ion Drive, Khronos DamagedHelmet, Stanford Dragon).

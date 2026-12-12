@@ -270,12 +270,11 @@ struct DashboardView: View {
 
                 let util = Double(viewModel.smi.gpuUtilPct ?? 0)
                 let utilSub: String = {
+                    let memory = viewModel.smi.memoryUtilPct.map { l.t("Bộ nhớ \($0)%", "Mem \($0)%") }
                     if let clk = viewModel.smi.graphicsClockMHz {
-                        return "\(clk) MHz · Mem \(viewModel.smi.memoryUtilPct ?? 0)%"
+                        return "\(clk) MHz" + (memory.map { " · \($0)" } ?? "")
                     }
-                    if let mem = viewModel.smi.memoryUtilPct {
-                        return "Mem \(mem)%"
-                    }
+                    if let memory { return memory }
                     return l.t("Mức sử dụng", "Utilization")
                 }()
                 RadialGaugeView(
@@ -365,7 +364,7 @@ struct DashboardView: View {
                                 ("temp", l.t("Nhiệt", "Temp")),
                                 ("power", l.t("Điện", "Power")),
                                 ("util", "GPU %"),
-                                ("wired", "Wired")
+                                ("wired", l.t("RAM Wired", "Wired"))
                             ],
                             selection: Binding(
                                 get: { viewModel.selectedChart.rawValue },

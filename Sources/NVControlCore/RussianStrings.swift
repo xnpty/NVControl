@@ -114,6 +114,8 @@ public enum RussianStrings {
         "Memory": "Память",
         "No Throttle": "Без троттлинга",
         "IOKit Live": "Данные IOKit",
+        "Mem {0}%": "Память {0}%",
+        "Wired": "Закреплено",
         "Telemetry": "Телеметрия",
         "Temp": "Темп.",
         "Power": "Мощность",

@@ -118,6 +118,8 @@ public enum BanglaStrings {
         "Memory": "মেমরি",
         "No Throttle": "থ্রটলিং নেই",
         "IOKit Live": "IOKit লাইভ",
+        "Mem {0}%": "মেমরি {0}%",
+        "Wired": "ওয়্যার্ড",
         "Telemetry": "টেলিমেট্রি",
         "Temp": "তাপ",
         "Power": "পাওয়ার",

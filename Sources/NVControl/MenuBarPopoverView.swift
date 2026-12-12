@@ -55,7 +55,7 @@ struct MenuBarPopoverView: View {
                     valueText: viewModel.smi.gpuUtilPct.map { "\($0)" } ?? "—",
                     unitText: "%",
                     subText: viewModel.smi.graphicsClockMHz.map { "\($0) MHz" }
-                        ?? viewModel.smi.memoryUtilPct.map { "Mem \($0)%" }
+                        ?? viewModel.smi.memoryUtilPct.map { l.t("Bộ nhớ \($0)%", "Mem \($0)%") }
                         ?? "—",
                     progress: min(max(util / 100.0, 0), 1),
                     tint: Color.white.opacity(0.75),
