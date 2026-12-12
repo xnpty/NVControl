@@ -20,7 +20,7 @@ public struct AppVersion: Comparable, Hashable, Sendable, CustomStringConvertibl
         if let cutIdx = trimmed.firstIndex(where: { $0 == "-" || $0 == "+" }) {
             trimmed = String(trimmed[..<cutIdx])
         }
-        let parts = trimmed.split(separator: ".")
+        let parts = trimmed.split(separator: ".", omittingEmptySubsequences: false)
         guard !parts.isEmpty, parts.count <= 3 else { return nil }
         var nums: [Int] = []
         for p in parts {
