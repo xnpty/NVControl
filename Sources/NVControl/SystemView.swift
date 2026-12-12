@@ -22,7 +22,7 @@ struct SystemView: View {
             }
             .padding(.horizontal, 24)
             .padding(.top, 18)
-            .padding(.bottom, 24)
+            .padding(.bottom, viewModel.hasPendingChanges ? 84 : 24)
         }
         .alert(
             l.t("Khôi phục bản sao lưu?", "Restore Backup?"),
@@ -294,7 +294,7 @@ struct SystemView: View {
                 } label: {
                     Text(l.t("Xuất báo cáo…", "Export Report…"))
                         .font(.system(size: 12, weight: .semibold))
-                        .foregroundStyle(NVTheme.onAccent)
+                        .foregroundStyle(.white)
                         .padding(.horizontal, 14)
                         .padding(.vertical, 7)
                         .background(NVTheme.accent, in: RoundedRectangle(cornerRadius: 7, style: .continuous))

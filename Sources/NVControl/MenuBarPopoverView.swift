@@ -36,27 +36,33 @@ struct MenuBarPopoverView: View {
             HStack(spacing: 10) {
                 let temp = viewModel.smi.temperatureC ?? 0
                 let tempTint: Color = temp >= 88 ? NVTheme.danger : (temp >= 78 ? NVTheme.warning : NVTheme.accent)
-                MetricReadout(
+                RadialGaugeView(
                     title: l.t("Nhiệt độ", "Temp"),
-                    value: viewModel.smi.temperatureC.map { String(format: "%.0f", $0) },
-                    unit: "°C",
-                    detail: viewModel.smi.powerW.map { String(format: "%.1f W", $0) }
+                    valueText: viewModel.smi.temperatureC.map { String(format: "%.0f°", $0) } ?? "—",
+                    unitText: "°C",
+                    subText: viewModel.smi.powerW.map { String(format: "%.1f W", $0) }
                         ?? (viewModel.smi.source == .iokit ? "IOKit" : "—"),
-                    color: tempTint
+                    progress: min(max((temp - 20) / 75.0, 0), 1),
+                    tint: tempTint,
+                    size: 84
                 )
 
-                Rectangle().fill(NVTheme.hairline).frame(width: 1, height: 60)
+                Rectangle().fill(NVTheme.hairline).frame(width: 1, height: 80)
 
-                MetricReadout(
+                let util = Double(viewModel.smi.gpuUtilPct ?? 0)
+                RadialGaugeView(
                     title: l.t("Tải GPU", "GPU Load"),
-                    value: viewModel.smi.gpuUtilPct.map { "\($0)" },
-                    unit: "%",
-                    detail: viewModel.smi.graphicsClockMHz.map { "\($0) MHz" }
+                    valueText: viewModel.smi.gpuUtilPct.map { "\($0)" } ?? "—",
+                    unitText: "%",
+                    subText: viewModel.smi.graphicsClockMHz.map { "\($0) MHz" }
                         ?? viewModel.smi.memoryUtilPct.map { l.t("Bộ nhớ \($0)%", "Mem \($0)%") }
-                        ?? "—"
+                        ?? "—",
+                    progress: min(max(util / 100.0, 0), 1),
+                    tint: Color.white.opacity(0.75),
+                    size: 84
                 )
             }
-            .padding(12)
+            .padding(.vertical, 8)
             .background(NVTheme.surface, in: RoundedRectangle(cornerRadius: 11, style: .continuous))
             .overlay(RoundedRectangle(cornerRadius: 11, style: .continuous).strokeBorder(NVTheme.hairline, lineWidth: 1))
 
@@ -124,7 +130,7 @@ struct MenuBarPopoverView: View {
                 Button(action: onOpenMain) {
                     Text(l.t("Mở bảng điều khiển…", "Open NVControl…"))
                         .font(.system(size: 12, weight: .semibold))
-                        .foregroundStyle(NVTheme.onAccent)
+                        .foregroundStyle(.white)
                         .padding(.horizontal, 12)
                         .padding(.vertical, 6)
                         .background(NVTheme.accent, in: RoundedRectangle(cornerRadius: 7, style: .continuous))

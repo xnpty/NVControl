@@ -31,7 +31,7 @@ struct MainWindowView: View {
         return l.t("Đã cài NVMTL", "NVMTL installed")
     }
 
-    // MARK: - Sidebar
+    // MARK: - Minimal Studio Sidebar
 
     private var sidebar: some View {
         VStack(alignment: .leading, spacing: 0) {
@@ -39,12 +39,12 @@ struct MainWindowView: View {
                 Image(nsImage: NSApp.applicationIconImage)
                     .resizable()
                     .interpolation(.high)
-                    .frame(width: 36, height: 36)
+                    .frame(width: 32, height: 32)
                     .clipShape(RoundedRectangle(cornerRadius: 7, style: .continuous))
 
                 VStack(alignment: .leading, spacing: 1) {
                     Text("NVControl")
-                        .font(.system(size: 16, weight: .semibold))
+                        .font(.system(size: 14.5, weight: .semibold, design: .rounded))
                         .foregroundStyle(NVTheme.textPrimary)
                     Text(driverLabel)
                         .font(.system(size: 11))
@@ -53,9 +53,9 @@ struct MainWindowView: View {
                 }
                 Spacer()
             }
-            .padding(.top, 24)
+            .padding(.top, 38)
             .padding(.horizontal, 16)
-            .padding(.bottom, 26)
+            .padding(.bottom, 18)
 
             VStack(spacing: 3) {
                 ForEach(Array(SidebarTab.allCases.enumerated()), id: \.element.id) { index, tab in
@@ -67,9 +67,7 @@ struct MainWindowView: View {
 
             Spacer()
 
-            if viewModel.selectedTab != .dashboard {
-                SidebarLiveGpuSummary(viewModel: viewModel)
-            }
+            SidebarLiveGpuSummary(viewModel: viewModel)
 
             // Bottom utility bar: Language + Menu Bar toggle
             HStack(spacing: 8) {
@@ -112,17 +110,19 @@ struct MainWindowView: View {
                 .buttonStyle(.plain)
                 .help(l.t("Hiện chỉ số GPU trên thanh Menu Bar", "Show live GPU stats in macOS Menu Bar"))
             }
-            .padding(.horizontal, 14)
-            .padding(.bottom, 16)
+            .padding(.horizontal, 12)
+            .padding(.bottom, 14)
         }
-        .frame(width: 212)
+        .frame(width: 218)
         .background(NVTheme.sidebarBg)
     }
 
     private func sidebarRow(_ tab: SidebarTab) -> some View {
         let selected = viewModel.selectedTab == tab
         return Button {
-            viewModel.selectedTab = tab
+            withAnimation(.easeOut(duration: 0.14)) {
+                viewModel.selectedTab = tab
+            }
         } label: {
             HStack(spacing: 10) {
                 Image(systemName: tab.icon)
@@ -130,21 +130,16 @@ struct MainWindowView: View {
                     .foregroundStyle(selected ? NVTheme.accent : NVTheme.textSecondary)
                     .frame(width: 18)
                 Text(l.tabTitle(tab))
-                    .lineLimit(2)
-                    .minimumScaleFactor(0.85)
                     .font(.system(size: 13, weight: selected ? .semibold : .regular))
                     .foregroundStyle(selected ? NVTheme.textPrimary : NVTheme.textSecondary)
-                Spacer(minLength: 0)
+                Spacer()
             }
-            .padding(.horizontal, 10)
-            .frame(minHeight: 36)
-            .background(selected ? NVTheme.controlActive.opacity(0.58) : Color.clear,
-                        in: RoundedRectangle(cornerRadius: 6))
-            .overlay(alignment: .leading) {
-                if selected {
-                    Capsule().fill(NVTheme.accent).frame(width: 3, height: 18)
-                }
-            }
+            .padding(.horizontal, 11)
+            .padding(.vertical, 8)
+            .background(
+                RoundedRectangle(cornerRadius: 8, style: .continuous)
+                    .fill(selected ? Color.white.opacity(0.075) : Color.clear)
+            )
             .contentShape(Rectangle())
         }
         .buttonStyle(.plain)
@@ -154,39 +149,44 @@ struct MainWindowView: View {
     // MARK: - Main Workspace
 
     private var detailArea: some View {
-        VStack(spacing: 0) {
+        ZStack(alignment: .bottom) {
             VStack(spacing: 0) {
                 HStack(alignment: .center) {
                     VStack(alignment: .leading, spacing: 2) {
                         Text(l.tabTitle(viewModel.selectedTab))
-                            .font(.system(size: 21, weight: .semibold))
+                            .font(.system(size: 19, weight: .semibold, design: .rounded))
                             .foregroundStyle(NVTheme.textPrimary)
-                        if viewModel.selectedTab != .dashboard {
-                            Text(l.tabSubtitle(viewModel.selectedTab))
-                                .font(.system(size: 12))
-                                .foregroundStyle(NVTheme.textSecondary)
-                        }
+                        Text(l.tabSubtitle(viewModel.selectedTab))
+                            .font(.system(size: 11.5))
+                            .foregroundStyle(NVTheme.textSecondary)
                     }
                     Spacer()
-                    if viewModel.selectedTab == .dashboard {
-                        DashboardHealthBadge(viewModel: viewModel)
-                            .padding(.trailing, 10)
-                    }
                     Button {
                         Task { await viewModel.reloadConfigAndSystem(keepEdits: true) }
                     } label: {
-                        Label(l.t("Làm mới", "Refresh"), systemImage: "arrow.clockwise")
-                            .labelStyle(.titleAndIcon)
+                        HStack(spacing: 5) {
+                            Image(systemName: "arrow.clockwise")
+                                .font(.system(size: 11, weight: .medium))
+                            Text(l.t("Làm mới", "Refresh"))
+                                .font(.system(size: 11.5, weight: .medium))
+                        }
+                        .foregroundStyle(NVTheme.textPrimary)
+                        .padding(.horizontal, 11)
+                        .padding(.vertical, 6)
+                        .background(NVTheme.surface, in: RoundedRectangle(cornerRadius: 7, style: .continuous))
+                        .overlay(RoundedRectangle(cornerRadius: 7, style: .continuous).strokeBorder(NVTheme.hairline, lineWidth: 1))
                     }
                     .keyboardShortcut("r", modifiers: .command)
-                    .buttonStyle(ActionButtonStyle())
-                    .disabled(viewModel.isApplying)
+                    .buttonStyle(.plain)
                 }
+                .disabled(viewModel.isApplying)
                 .padding(.top, 20)
                 .padding(.horizontal, 24)
-                .padding(.bottom, 15)
+                .padding(.bottom, 14)
 
-                Rectangle().fill(NVTheme.hairline).frame(height: 1)
+                Rectangle()
+                    .fill(NVTheme.hairline)
+                    .frame(height: 1)
 
                 if let release = viewModel.availableUpdate, !viewModel.updateBannerDismissed {
                     HStack(spacing: 10) {
@@ -291,21 +291,36 @@ struct MainWindowView: View {
                         viewModel.discardChanges()
                     } label: {
                         Text(l.t("Hủy bỏ", "Discard"))
+                            .font(.system(size: 12, weight: .medium))
+                            .foregroundStyle(NVTheme.textSecondary)
+                            .padding(.horizontal, 12)
+                            .padding(.vertical, 6)
+                            .background(NVTheme.surfaceElevated, in: RoundedRectangle(cornerRadius: 7, style: .continuous))
                     }
-                    .buttonStyle(ActionButtonStyle())
+                    .buttonStyle(.plain)
 
                     Button {
                         viewModel.showReviewSheet = true
                     } label: {
                         Text(l.t("Xem & Áp dụng…", "Review & Apply…"))
+                            .font(.system(size: 12, weight: .semibold))
+                            .foregroundStyle(.white)
+                            .padding(.horizontal, 14)
+                            .padding(.vertical, 6)
+                            .background(NVTheme.accent, in: RoundedRectangle(cornerRadius: 7, style: .continuous))
                     }
-                    .buttonStyle(ActionButtonStyle(primary: true))
+                    .buttonStyle(.plain)
                 }
+                .padding(.horizontal, 16)
+                .padding(.vertical, 11)
+                .background(NVTheme.surfaceElevated, in: RoundedRectangle(cornerRadius: 12, style: .continuous))
+                .overlay(
+                    RoundedRectangle(cornerRadius: 12, style: .continuous)
+                        .strokeBorder(NVTheme.topRim, lineWidth: 1)
+                )
                 .padding(.horizontal, 24)
-                .padding(.vertical, 14)
-                .background(NVTheme.surface)
-                .overlay(alignment: .top) { Rectangle().fill(NVTheme.hairline).frame(height: 1) }
-                .disabled(viewModel.isApplying)
+                .padding(.bottom, 16)
+                .transition(.move(edge: .bottom).combined(with: .opacity))
             }
         }
     }
@@ -319,7 +334,7 @@ private struct SidebarLiveGpuSummary: View {
             HStack(spacing: 7) {
                 Circle()
                     .fill(viewModel.smi.available || viewModel.kernel.wiredPages > 0 ? NVTheme.accent : NVTheme.warning)
-                    .frame(width: 7, height: 7)
+                    .frame(width: 6.5, height: 6.5)
                 Text(viewModel.gpuInfo.shortDisplayName)
                     .font(.system(size: 11.5, weight: .medium))
                     .foregroundStyle(NVTheme.textPrimary)
@@ -350,10 +365,12 @@ private struct SidebarLiveGpuSummary: View {
             .font(.system(size: 11, weight: .medium, design: .rounded).monospacedDigit())
             .foregroundStyle(NVTheme.textSecondary)
         }
+        .padding(11)
         .frame(maxWidth: .infinity, alignment: .leading)
-        .padding(.vertical, 16)
-        .overlay(alignment: .top) { Rectangle().fill(NVTheme.hairline).frame(height: 1) }
-        .padding(.horizontal, 16)
+        .background(NVTheme.surface, in: RoundedRectangle(cornerRadius: 10, style: .continuous))
+        .overlay(RoundedRectangle(cornerRadius: 10, style: .continuous).strokeBorder(NVTheme.hairline, lineWidth: 1))
+        .padding(.horizontal, 12)
+        .padding(.bottom, 10)
     }
 }
 
@@ -371,7 +388,12 @@ struct InstallUpdateButton: View {
                 Text(l.t("Cập nhật và mở lại", "Update & Restart"))
             }
         }
-        .buttonStyle(ActionButtonStyle(primary: true))
+        .font(.system(size: 12, weight: .semibold))
+        .foregroundStyle(.white)
+        .padding(.horizontal, 11)
+        .padding(.vertical, 6)
+        .background(NVTheme.accent, in: RoundedRectangle(cornerRadius: 7, style: .continuous))
+        .buttonStyle(.plain)
         .disabled(viewModel.isCheckingUpdates || viewModel.isInstallingUpdate)
         .help(viewModel.updateBlockedReason ?? l.t("Tải, kiểm tra và thay thế NVControl rồi mở lại ứng dụng.",
                                                   "Download, verify and replace NVControl, then reopen it."))
@@ -467,7 +489,7 @@ struct ReviewApplySheet: View {
                     } else {
                         Text(l.t("Áp dụng với mật khẩu Admin", "Apply with Admin Password"))
                             .font(.system(size: 12, weight: .semibold))
-                            .foregroundStyle(NVTheme.onAccent)
+                            .foregroundStyle(.white)
                             .padding(.horizontal, 14)
                             .padding(.vertical, 6)
                             .background(NVTheme.accent, in: RoundedRectangle(cornerRadius: 7, style: .continuous))

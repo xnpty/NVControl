@@ -41,7 +41,7 @@ struct PerformanceView: View {
                     }
                 }
                 .padding(.horizontal, 24)
-                .padding(.bottom, 24)
+                .padding(.bottom, viewModel.hasPendingChanges ? 84 : 24)
             }
             .id(search.isEmpty ? (advanced ? "advanced" : "basic") : "results")
         }
@@ -58,7 +58,7 @@ struct PerformanceView: View {
             )
             .textFieldStyle(.plain)
             .focused($searching)
-            .font(.system(size: 13))
+            .font(.system(size: 12.5))
             if !viewModel.performanceSearchText.isEmpty {
                 Button {
                     viewModel.performanceSearchText = ""
@@ -75,7 +75,7 @@ struct PerformanceView: View {
         .padding(.vertical, 8)
         .background(NVTheme.surface, in: RoundedRectangle(cornerRadius: 9, style: .continuous))
         .overlay(RoundedRectangle(cornerRadius: 9, style: .continuous)
-            .strokeBorder(searching ? NVTheme.accent : NVTheme.hairline, lineWidth: 1))
+            .strokeBorder(NVTheme.hairline, lineWidth: 1))
         .background {
             Button("") { searching = true }
                 .keyboardShortcut("f", modifiers: .command)
@@ -107,7 +107,7 @@ struct PerformanceView: View {
         } label: {
             ProCard(padding: 13) {
                 HStack(spacing: 9) {
-                    Image(systemName: tab.icon).foregroundStyle(NVTheme.textSecondary)
+                    Image(systemName: tab.icon).foregroundStyle(NVTheme.accent)
                     Text(title).font(.system(size: 12.5, weight: .medium))
                     Spacer()
                     Image(systemName: "chevron.right").foregroundStyle(NVTheme.textSecondary)

@@ -19,8 +19,8 @@ enum SidebarTab: String, CaseIterable, Identifiable {
         case .dashboard: return "gauge.with.dots.needle.67percent"
         case .display: return "display"
         case .performance: return "slider.horizontal.3"
-        case .programs: return "square.grid.2x2"
-        case .system: return "gearshape"
+        case .programs: return "square.grid.2x2.fill"
+        case .system: return "wrench.and.screwdriver.fill"
         }
     }
 }
