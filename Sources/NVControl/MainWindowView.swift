@@ -58,7 +58,7 @@ struct MainWindowView: View {
 
             SidebarLiveGpuSummary(viewModel: viewModel)
 
-            // Bottom utility bar: Language VI/EN + Menu Bar toggle
+            // Bottom utility bar: Language VI/EN/BN + Menu Bar toggle
             HStack(spacing: 8) {
                 HStack(spacing: 2) {
                     ForEach(AppLanguage.allCases) { lang in
@@ -79,6 +79,7 @@ struct MainWindowView: View {
                                 )
                         }
                         .buttonStyle(.plain)
+                        .help(lang.displayName)
                     }
                 }
                 .padding(2)

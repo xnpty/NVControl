@@ -4,10 +4,17 @@ import NVControlCore
 enum AppLanguage: String, CaseIterable, Identifiable, Sendable {
     case vi = "vi"
     case en = "en"
+    case bn = "bn"
 
     var id: String { rawValue }
     var shortLabel: String { rawValue.uppercased() }
-    var displayName: String { self == .vi ? "Tiếng Việt" : "English" }
+    var displayName: String {
+        switch self {
+        case .vi: return "Tiếng Việt"
+        case .en: return "English"
+        case .bn: return "বাংলা"
+        }
+    }
 }
 
 struct L10n: Sendable {
@@ -15,8 +22,23 @@ struct L10n: Sendable {
 
     var isVI: Bool { lang == .vi }
 
-    func t(_ vi: String, _ en: String) -> String {
-        isVI ? vi : en
+    /// Languages other than Vietnamese are looked up by their English text (see `BanglaStrings`).
+    func t(_ vi: String, _ en: LocalizedText) -> String {
+        switch lang {
+        case .vi: return vi
+        case .en: return en.english
+        case .bn: return en.translated(using: BanglaStrings.table)
+        }
+    }
+
+    /// `t` for `String(format:)` patterns: the pattern is translated before the values go in.
+    func format(_ vi: String, _ en: String, _ arguments: CVarArg...) -> String {
+        String(format: t(vi, LocalizedText(en)), arguments: arguments)
+    }
+
+    /// English text from `DriverCatalog`, in the current non-Vietnamese language.
+    private func catalog(_ english: String) -> String {
+        t(english, LocalizedText(english))
     }
 
     func tabTitle(_ tab: SidebarTab) -> String {
@@ -99,7 +121,7 @@ struct L10n: Sendable {
     }
 
     func settingTitle(_ d: SettingDescriptor) -> String {
-        guard isVI else { return d.title }
+        guard isVI else { return catalog(d.title) }
         switch d.id {
         case "hdr": return "Xuất hình HDR10"
         case "10bit": return "Màu 10-bit (Scanout 30-bit)"
@@ -174,7 +196,7 @@ struct L10n: Sendable {
     }
 
     func settingSubtitle(_ d: SettingDescriptor) -> String {
-        guard isVI else { return d.subtitle }
+        guard isVI else { return catalog(d.subtitle) }
         switch d.id {
         case "hdr": return "Bật tín hiệu HDR10 cho màn hình hỗ trợ PQ trong EDID."
         case "10bit": return "Hiển thị bề mặt 30-bit và mở chế độ màu 10-bit trên màn hình tương thích."
@@ -250,7 +272,7 @@ struct L10n: Sendable {
 
     func settingArchNote(_ d: SettingDescriptor) -> String? {
         guard let note = d.archNote else { return nil }
-        guard isVI else { return note }
+        guard isVI else { return catalog(note) }
         switch d.id {
         case "local-map-sysmem":
             return "Cần Resizable BAR (BAR1 ≥ VRAM); máy Small-BAR sẽ tự động giữ trên System RAM an toàn."
@@ -288,7 +310,7 @@ struct L10n: Sendable {
     }
 
     func optionLabel(_ d: SettingDescriptor, _ opt: EnumOption) -> String {
-        guard isVI else { return opt.label }
+        guard isVI else { return catalog(opt.label) }
         switch (d.id, opt.value) {
         case ("range", "1"): return "Đầy đủ (0–255)"
         case ("range", "2"): return "Giới hạn (16–235)"
@@ -311,7 +333,7 @@ struct L10n: Sendable {
     }
 
     func defaultDesc(_ d: SettingDescriptor) -> String {
-        guard isVI else { return d.defaultDescription }
+        guard isVI else { return catalog(d.defaultDescription) }
         switch d.defaultDescription {
         case "Driver Default": return "Mặc định"
         case "Auto": return "Tự động"
