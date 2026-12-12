@@ -13,6 +13,7 @@ struct L10n: Sendable {
         case .en: return en.english
         case .bn: return en.translated(using: BanglaStrings.table)
         case .ru: return en.translated(using: RussianStrings.table)
+        case .zh: return en.translated(using: ChineseStrings.table)
         }
     }
 
@@ -108,6 +109,16 @@ struct L10n: Sendable {
           "Could not verify the change. Check the driver settings again.")
     }
 
+    func settingUnit(_ unit: String) -> String {
+        guard lang == .zh else { return unit }
+        switch unit {
+        case "mask": return "位掩码"
+        case "threads": return "线程"
+        case "frames": return "帧"
+        default: return unit
+        }
+    }
+
     func reviewValue(_ value: String?, for d: SettingDescriptor) -> String {
         guard let value else { return t("Mặc định", "default") }
         switch d.kind {
@@ -119,7 +130,7 @@ struct L10n: Sendable {
                 return optionLabel(d, option)
             }
         case .integer(_, _, _, let unit):
-            return "\(value) \(unit)"
+            return "\(value) \(settingUnit(unit))"
         default: break
         }
         return value
@@ -324,6 +335,10 @@ struct L10n: Sendable {
     }
 
     func optionLabel(_ d: SettingDescriptor, _ opt: EnumOption) -> String {
+        if lang == .zh {
+            if d.id == "bpc" { return "每通道 \(opt.value) 位" }
+            if d.id == "dlss-preset" { return opt.label.replacingOccurrences(of: "Preset ", with: "预设 ") }
+        }
         guard isVI else { return catalog(opt.label) }
         switch (d.id, opt.value) {
         case ("range", "1"): return "Đầy đủ (0–255)"

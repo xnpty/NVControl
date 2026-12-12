@@ -413,7 +413,7 @@ struct ProSettingRow: View {
                         in: minVal...maxVal,
                         step: step
                     ) {
-                        Text("\(num) \(unit)")
+                        Text("\(num) \(l.settingUnit(unit))")
                             .font(.system(size: 12, weight: .semibold, design: .rounded).monospacedDigit())
                             .foregroundStyle(NVTheme.textPrimary)
                             .frame(minWidth: 74, alignment: .trailing)

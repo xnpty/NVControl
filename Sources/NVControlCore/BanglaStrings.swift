@@ -11,6 +11,7 @@ public enum BanglaStrings {
 
     static let interface: [String: String] = [
         // Sidebar, window and toolbar
+        "Language": "ভাষা",
         "Detecting driver…": "ড্রাইভার খোঁজা হচ্ছে…",
         "NVMTL driver not found": "NVMTL পাওয়া যায়নি",
         "Configuration unavailable": "সেটিং পড়া যায়নি",

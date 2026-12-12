@@ -125,17 +125,17 @@ struct PerformanceView: View {
         let display = matches.contains { $0.group == .display }
         let programs = matches.contains { $0.group == .video || $0.id == "fps-limit" || $0.id == "card" }
         let presets = viewModel.presets.contains {
-            search.matches("preset cấu hình nhanh профиль пресет \($0.name) \(vi.presetName($0)) \(l.presetName($0))")
+            search.matches("preset 预设 快速配置 cấu hình nhanh профиль пресет \($0.name) \(vi.presetName($0)) \(l.presetName($0))")
         }
-        let cache = search.matches("очистить кэш шейдеров clear shader cache dọn bộ nhớ đệm shader SPIR-V AIR")
-        let zink = viewModel.driver?.zinkKeys.isEmpty == false && search.matches("OpenGL Zink мерцание chống nháy Turing flicker OBS NVKZINK_ASYNC_PRESENT NULLMOTH_PRESENT_MAILBOX NVKZINK_SKIP_FLUSH_EVERY NVKZINK_GLTHREAD NVKZINK_NO_ERROR NVKZINK_PRESENT NVKZINK_OBS_COMPAT")
+        let cache = search.matches("清除着色器缓存 清理缓存 очистить кэш шейдеров clear shader cache dọn bộ nhớ đệm shader SPIR-V AIR")
+        let zink = viewModel.driver?.zinkKeys.isEmpty == false && search.matches("OpenGL Zink 防闪烁 闪屏 мерцание chống nháy Turing flicker OBS NVKZINK_ASYNC_PRESENT NULLMOTH_PRESENT_MAILBOX NVKZINK_SKIP_FLUSH_EVERY NVKZINK_GLTHREAD NVKZINK_NO_ERROR NVKZINK_PRESENT NVKZINK_OBS_COMPAT")
         let kernel = viewModel.liveControls != LiveKernelControls() &&
-            search.matches("live kernel ядро trực tiếp VSync debug.nvrm_tgp_enable debug.nvaccel_iop_flip debug.nvrmfb_flip_interval debug.nvaccel_iop_async debug.nvaccel_surface_gpu_on debug.nvrmfb_vram_prezero")
+            search.matches("live kernel 实时内核 ядро trực tiếp VSync debug.nvrm_tgp_enable debug.nvaccel_iop_flip debug.nvrmfb_flip_interval debug.nvaccel_iop_async debug.nvaccel_surface_gpu_on debug.nvrmfb_vram_prezero")
         let gm = viewModel.gameModeStatus
         let game = (gm.serviceInstalled || gm.daemonPlistExists || gm.indicatorPlistExists) &&
-            search.matches("NullMoth Game Mode игровой режим chế độ chơi game")
-        let sleep = search.matches("Sleep S3 wake сон пробуждение ngủ đánh thức màn hình")
-        let smooth = search.matches("macOS smoothness boost плавность анимации Dock Finder cửa sổ độ mượt hiệu ứng windows animations")
+            search.matches("NullMoth Game Mode 游戏模式 игровой режим chế độ chơi game")
+        let sleep = search.matches("Sleep S3 wake 睡眠 唤醒 сон пробуждение ngủ đánh thức màn hình")
+        let smooth = search.matches("macOS smoothness boost 界面流畅度 窗口动画 плавность анимации Dock Finder cửa sổ độ mượt hiệu ứng windows animations")
 
         if presets { PerformancePresetsView(viewModel: viewModel) }
         if programs { shortcut(.programs, l.t("Theo ứng dụng · FPS, video và GPU", "Programs · FPS, video and GPUs")) }
