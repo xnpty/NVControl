@@ -10,7 +10,6 @@
 </p>
 
 <p align="center">
-  <a href="https://github.com/xnpty/NVControl/releases/download/v2.1/NVControl-v2.1-macos-x86_64.dmg"><strong>Download v2.1 (DMG)</strong></a>
   · <a href="https://github.com/xnpty/NVControl/releases/download/v2.1/NVControl-v2.1-macos-x86_64.zip">ZIP</a>
   · <a href="https://github.com/xnpty/NVControl/releases/latest">Latest release</a>
   · <a href="#build-from-source">Build from source</a>
