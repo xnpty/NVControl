@@ -58,12 +58,12 @@ struct BenchmarkRunReport: Codable, Sendable {
 
 struct BenchmarkResultView: View {
     let report: BenchmarkRunReport
-    let isVietnamese: Bool
+    let l10n: L10n
     let onCompareAlternate: () -> Void
     let onRunStressTest: () -> Void
     let onClose: () -> Void
 
-    private func t(_ vi: String, _ en: String) -> String { isVietnamese ? vi : en }
+    private func t(_ vi: String, _ en: LocalizedText) -> String { l10n.t(vi, en) }
 
     var body: some View {
         VStack(alignment: .leading, spacing: 14) {
@@ -151,10 +151,10 @@ struct BenchmarkResultView: View {
                 .foregroundStyle(tint)
             VStack(alignment: .leading, spacing: 2) {
                 Text(passed
-                     ? t(String(format: "ĐẠT CHUẨN ỔN ĐỊNH — %.1f%% (Ngưỡng 3DMark ≥ 97.0%%)", stabilityPct),
-                         String(format: "PASSED — %.1f%% Frame Rate Stability (Threshold ≥ 97.0%%)", stabilityPct))
-                     : t(String(format: "CHƯA ĐẠT — %.1f%% (Phát hiện giảm xung nhiệt/điện < 97.0%%)", stabilityPct),
-                         String(format: "NOT PASSED — %.1f%% Stability (Thermal/Power Throttling < 97.0%%)", stabilityPct)))
+                     ? l10n.format("ĐẠT CHUẨN ỔN ĐỊNH — %.1f%% (Ngưỡng 3DMark ≥ 97.0%%)",
+                                   "PASSED — %.1f%% Frame Rate Stability (Threshold ≥ 97.0%%)", stabilityPct)
+                     : l10n.format("CHƯA ĐẠT — %.1f%% (Phát hiện giảm xung nhiệt/điện < 97.0%%)",
+                                   "NOT PASSED — %.1f%% Stability (Thermal/Power Throttling < 97.0%%)", stabilityPct))
                     .font(.system(size: 12.5, weight: .semibold))
                     .foregroundStyle(.white)
                 let best = report.stressBestLoopFps ?? report.avgFps

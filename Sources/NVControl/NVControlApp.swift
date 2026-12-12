@@ -62,7 +62,7 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSWindowDelegate, NSMe
             let langIdx = CommandLine.arguments.firstIndex(of: "--lang")
             let langCode = langIdx.flatMap { CommandLine.arguments.indices.contains($0 + 1) ? CommandLine.arguments[$0 + 1] : nil }
             Task { @MainActor in
-                await self.runHeadlessUICapture(outputDir: outDir, language: (langCode == "vi") ? .vi : .en)
+                await self.runHeadlessUICapture(outputDir: outDir, language: langCode.flatMap(AppLanguage.init(rawValue:)) ?? .en)
                 exit(0)
             }
             return
@@ -82,7 +82,7 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSWindowDelegate, NSMe
             }
             let langIdx = CommandLine.arguments.firstIndex(of: "--lang")
             let langCode = langIdx.flatMap { CommandLine.arguments.indices.contains($0 + 1) ? CommandLine.arguments[$0 + 1] : nil }
-            let isVI = (langCode ?? "vi") != "en"
+            let language = langCode.flatMap(AppLanguage.init(rawValue:)) ?? .vi
             let controller = GPUDemoWindowController()
             standaloneDemo = controller
 
@@ -93,7 +93,7 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSWindowDelegate, NSMe
                 exit(ok ? 0 : 1)
             }
 
-            controller.present(mode: mode, isVietnamese: isVI)
+            controller.present(mode: mode, language: language)
             return
         }
 
@@ -241,8 +241,10 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSWindowDelegate, NSMe
         let mainMenu = NSMenu()
         let appItem = NSMenuItem()
         let appMenu = NSMenu()
-        let closeTitle = (UserDefaults.standard.string(forKey: "NVControl.language") == "en") ? "Close Window" : "Đóng cửa sổ (Thu gọn Menu Bar)"
-        let quitTitle = (UserDefaults.standard.string(forKey: "NVControl.language") == "en") ? "Quit NVControl Completely" : "Thoát hoàn toàn NVControl"
+        let savedLanguage = UserDefaults.standard.string(forKey: "NVControl.language")
+        let l10n = L10n(lang: savedLanguage.flatMap(AppLanguage.init(rawValue:)) ?? .vi)
+        let closeTitle = l10n.t("Đóng cửa sổ (Thu gọn Menu Bar)", "Close Window")
+        let quitTitle = l10n.t("Thoát hoàn toàn NVControl", "Quit NVControl Completely")
 
         let closeItem = NSMenuItem(title: closeTitle, action: #selector(NSWindow.performClose(_:)), keyEquivalent: "w")
         appMenu.addItem(closeItem)
@@ -438,9 +440,9 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSWindowDelegate, NSMe
         agentReadFastTelemetry()
         updateAgentStatusTitle()
 
-        let isVI = (agentLanguage == .vi)
+        let l10n = L10n(lang: agentLanguage)
         let titleItem = NSMenuItem(
-            title: isVI ? "NVControl · Giám sát GPU" : "NVControl · GPU Monitor",
+            title: l10n.t("NVControl · Giám sát GPU", "NVControl · GPU Monitor"),
             action: nil,
             keyEquivalent: ""
         )
@@ -458,7 +460,7 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSWindowDelegate, NSMe
             metrics.append("GPU \(u)%")
         }
         let metricsLine = metrics.isEmpty
-            ? (isVI ? "Telemetry đang chờ tín hiệu GPU" : "Waiting for GPU telemetry")
+            ? l10n.t("Telemetry đang chờ tín hiệu GPU", "Waiting for GPU telemetry")
             : metrics.joined(separator: "  ·  ")
         let mItem = NSMenuItem(title: metricsLine, action: nil, keyEquivalent: "")
         mItem.isEnabled = false
@@ -474,7 +476,7 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSWindowDelegate, NSMe
 
         if FileManager.default.fileExists(atPath: NullMothGameModeStatus.activeMarkerPath) {
             let gmItem = NSMenuItem(
-                title: isVI ? "NullMoth Game Mode: Đang hoạt động" : "NullMoth Game Mode: Active",
+                title: l10n.t("NullMoth Game Mode: Đang hoạt động", "NullMoth Game Mode: Active"),
                 action: nil,
                 keyEquivalent: ""
             )
@@ -485,7 +487,7 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSWindowDelegate, NSMe
         menu.addItem(.separator())
 
         let openItem = NSMenuItem(
-            title: isVI ? "Mở bảng điều khiển NVControl…" : "Open NVControl…",
+            title: l10n.t("Mở bảng điều khiển NVControl…", "Open NVControl…"),
             action: #selector(menuOpenMainWindow(_:)),
             keyEquivalent: "o"
         )
@@ -493,7 +495,7 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSWindowDelegate, NSMe
         menu.addItem(openItem)
 
         let dlssItem = NSMenuItem(
-            title: isVI ? "Test DLSS 4 (Port Atrium RTX)" : "Test DLSS 4 (Port Atrium RTX)",
+            title: l10n.t("Test DLSS 4 (Port Atrium RTX)", "Test DLSS 4 (Port Atrium RTX)"),
             action: #selector(menuRunDlssDemo(_:)),
             keyEquivalent: ""
         )
@@ -501,7 +503,7 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSWindowDelegate, NSMe
         menu.addItem(dlssItem)
 
         let rtItem = NSMenuItem(
-            title: isVI ? "Test Ray Tracing (BVH)" : "Test Ray Tracing (BVH)",
+            title: l10n.t("Test Ray Tracing (BVH)", "Test Ray Tracing (BVH)"),
             action: #selector(menuRunRtDemo(_:)),
             keyEquivalent: ""
         )
@@ -511,7 +513,7 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSWindowDelegate, NSMe
         menu.addItem(.separator())
 
         let quitItem = NSMenuItem(
-            title: isVI ? "Thoát NVControl" : "Quit NVControl",
+            title: l10n.t("Thoát NVControl", "Quit NVControl"),
             action: #selector(menuQuitAll(_:)),
             keyEquivalent: "q"
         )

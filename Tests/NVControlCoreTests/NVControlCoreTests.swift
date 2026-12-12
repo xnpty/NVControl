@@ -1040,4 +1040,43 @@ final class NVControlCoreTests: XCTestCase {
         XCTAssertTrue(script.contains("trap cleanup EXIT"))
         XCTAssertTrue(script.contains("nvram 'boot-args=-v keepsyms=1 nvrms3fix=1'"))
     }
+
+    func testLocalizedTextFillsAndReordersPlaceholders() {
+        let text: LocalizedText = "Daemon \("running") on GPU \(2)"
+        XCTAssertEqual(text.key, "Daemon {0} on GPU {1}")
+        XCTAssertEqual(text.english, "Daemon running on GPU 2")
+        XCTAssertEqual(text.translated(using: [:]), "Daemon running on GPU 2")
+        XCTAssertEqual(
+            text.translated(using: ["Daemon {0} on GPU {1}": "GPU {1}: {0}", "running": "চলছে"]),
+            "GPU 2: চলছে"
+        )
+
+        // Placeholder-like text inside a value is left alone.
+        let nested: LocalizedText = "\("{1}") and \("b")"
+        XCTAssertEqual(nested.english, "{1} and b")
+    }
+
+    func testBanglaCoversDriverCatalogAndKeepsPlaceholders() {
+        XCTAssertEqual(
+            BanglaStrings.table.count,
+            BanglaStrings.interface.count + BanglaStrings.settings.count,
+            "A key is defined in both Bangla sections"
+        )
+
+        func tokens(_ text: String) -> [String] {
+            let pattern = /\{\d+\}|%(?:\.\d+)?[dfs%@]/
+            return text.matches(of: pattern).map { String($0.output) }
+        }
+        for (english, bangla) in BanglaStrings.table where english.contains("{") || english.contains("%.") {
+            XCTAssertEqual(tokens(english).sorted(), tokens(bangla).sorted(), english)
+        }
+
+        for d in DriverCatalog.all {
+            var texts = [d.title, d.subtitle]
+            if let note = d.archNote { texts.append(note) }
+            for text in texts {
+                XCTAssertNotNil(BanglaStrings.table[text], "\(d.id): \(text)")
+            }
+        }
+    }
 }

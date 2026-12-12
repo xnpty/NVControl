@@ -835,15 +835,17 @@ final class AppViewModel {
                 let fraction = min(1.0, max(0.0, Double(received) / Double(total)))
                 let pct = Int((fraction * 100.0).rounded())
                 s3InstallProgress = fraction
-                s3InstallStageText = l10n.t(
-                    String(format: "Bước 2/6: Đang tải %.1f / %.1f MB (%d%% · %.1f MB/s)...", recMB, totMB, pct, speedMB),
-                    String(format: "Step 2/6: Downloading %.1f / %.1f MB (%d%% · %.1f MB/s)...", recMB, totMB, pct, speedMB)
+                s3InstallStageText = l10n.format(
+                    "Bước 2/6: Đang tải %.1f / %.1f MB (%d%% · %.1f MB/s)...",
+                    "Step 2/6: Downloading %.1f / %.1f MB (%d%% · %.1f MB/s)...",
+                    recMB, totMB, pct, speedMB
                 )
             } else {
                 s3InstallProgress = nil
-                s3InstallStageText = l10n.t(
-                    String(format: "Bước 2/6: Đang tải %.1f MB (%.1f MB/s)...", recMB, speedMB),
-                    String(format: "Step 2/6: Downloading %.1f MB (%.1f MB/s)...", recMB, speedMB)
+                s3InstallStageText = l10n.format(
+                    "Bước 2/6: Đang tải %.1f MB (%.1f MB/s)...",
+                    "Step 2/6: Downloading %.1f MB (%.1f MB/s)...",
+                    recMB, speedMB
                 )
             }
         case .verifyingChecksum:

@@ -178,7 +178,7 @@ final class GPUDemoWindowController: NSObject, NSWindowDelegate {
     private var stressButton: NSButton?
     private var timer: Timer?
 
-    private var isVietnamese: Bool = true
+    private var l10n = L10n(lang: .vi)
     private var mode: GPUDemoMode = .dlssSplit
     private var rtEffectsEnabled: Bool = true
     private var manualSplit: Bool = false
@@ -259,8 +259,8 @@ final class GPUDemoWindowController: NSObject, NSWindowDelegate {
         horizonRig?.totalTriangles ?? 0
     }
 
-    func present(mode initialMode: GPUDemoMode, isVietnamese: Bool) {
-        self.isVietnamese = isVietnamese
+    func present(mode initialMode: GPUDemoMode, language: AppLanguage) {
+        l10n = L10n(lang: language)
         self.mode = initialMode
         self.rtEffectsEnabled = true
         self.manualSplit = false
@@ -285,8 +285,8 @@ final class GPUDemoWindowController: NSObject, NSWindowDelegate {
         guard setupMetalPipeline() else {
             let alert = NSAlert()
             alert.alertStyle = .warning
-            alert.messageText = isVietnamese ? "Không thể khởi tạo GPU Benchmark" : "Unable to Initialize GPU Benchmark"
-            alert.informativeText = lastErrorMessage ?? (isVietnamese ? "Không tìm thấy thiết bị Metal tương thích." : "No compatible Metal device was found.")
+            alert.messageText = l10n.t("Không thể khởi tạo GPU Benchmark", "Unable to Initialize GPU Benchmark")
+            alert.informativeText = lastErrorMessage ?? l10n.t("Không tìm thấy thiết bị Metal tương thích.", "No compatible Metal device was found.")
             alert.runModal()
             return
         }
@@ -303,8 +303,8 @@ final class GPUDemoWindowController: NSObject, NSWindowDelegate {
         }
     }
 
-    func updateLanguage(isVietnamese: Bool) {
-        self.isVietnamese = isVietnamese
+    func updateLanguage(_ language: AppLanguage) {
+        l10n = L10n(lang: language)
         updateLocalizedChrome()
     }
 
@@ -556,7 +556,7 @@ final class GPUDemoWindowController: NSObject, NSWindowDelegate {
         guard let root = window?.contentView else { return }
         let view = BenchmarkResultView(
             report: report,
-            isVietnamese: isVietnamese,
+            l10n: l10n,
             onCompareAlternate: { [weak self] in
                 guard let self else { return }
                 self.previousRunCompare = (
@@ -594,20 +594,23 @@ final class GPUDemoWindowController: NSObject, NSWindowDelegate {
         rtToggleButton?.title = "GGX RT + RTAO"
 
         if benchmarkActive && !stressTestActive {
-            benchButton?.title = isVietnamese ? "Dừng Benchmark" : "Stop Benchmark"
+            benchButton?.title = l10n.t("Dừng Benchmark", "Stop Benchmark")
         } else {
-            benchButton?.title = isVietnamese ? "Benchmark (20s)" : "Benchmark (20s)"
+            benchButton?.title = l10n.t("Benchmark (20s)", "Benchmark (20s)")
         }
 
         if benchmarkActive && stressTestActive {
-            stressButton?.title = isVietnamese ? "Dừng Stress" : "Stop Stress"
+            stressButton?.title = l10n.t("Dừng Stress", "Stop Stress")
         } else {
-            stressButton?.title = isVietnamese ? "Stress (20×)" : "Stress (20×)"
+            stressButton?.title = l10n.t("Stress (20×)", "Stress (20×)")
         }
 
-        let labels: [String] = isVietnamese
-            ? ["Chia đôi", "RT + DLSS 4", "RT Gốc", "Gốc 360p"]
-            : ["Split", "RT + DLSS 4", "Native RT", "Raw 360p"]
+        let labels: [String] = [
+            l10n.t("Chia đôi", "Split"),
+            l10n.t("RT + DLSS 4", "RT + DLSS 4"),
+            l10n.t("RT Gốc", "Native RT"),
+            l10n.t("Gốc 360p", "Raw 360p")
+        ]
         for (idx, text) in labels.enumerated() {
             modeSegment?.setLabel(text, forSegment: idx)
         }
@@ -616,41 +619,41 @@ final class GPUDemoWindowController: NSObject, NSWindowDelegate {
 
     private func updateHintLine() {
         let rtTag = usingBVHRayTracing
-            ? (isVietnamese
-                ? "Port Horizon BVH (\(totalTriangles.formatted()) tris · Space Ship Hallway + Primary Ion Drive + DamagedHelmet PBR + Rồng Chrome)"
-                : "Port Horizon BVH (\(totalTriangles.formatted()) tris · Space Ship Hallway + Primary Ion Drive + PBR Helmet + Chrome Dragon)")
-            : (isVietnamese ? "Chế độ dự phòng" : "Fallback mode")
+            ? l10n.t(
+                "Port Horizon BVH (\(totalTriangles.formatted()) tris · Space Ship Hallway + Primary Ion Drive + DamagedHelmet PBR + Rồng Chrome)",
+                "Port Horizon BVH (\(totalTriangles.formatted()) tris · Space Ship Hallway + Primary Ion Drive + PBR Helmet + Chrome Dragon)")
+            : l10n.t("Chế độ dự phòng", "Fallback mode")
 
         if benchmarkActive {
             if stressTestActive {
-                hintLabel?.stringValue = isVietnamese
-                    ? "Đang chạy Stress Test 20 vòng (đo ổn định nhiệt & xung nhịp, bấm Dừng sau ≥2 vòng để xem bảng điểm) · \(rtTag)"
-                    : "Running 20-loop Thermal Stress Test (stop after ≥2 loops to inspect stability) · \(rtTag)"
+                hintLabel?.stringValue = l10n.t(
+                    "Đang chạy Stress Test 20 vòng (đo ổn định nhiệt & xung nhịp, bấm Dừng sau ≥2 vòng để xem bảng điểm) · \(rtTag)",
+                    "Running 20-loop Thermal Stress Test (stop after ≥2 loops to inspect stability) · \(rtTag)")
             } else {
-                hintLabel?.stringValue = isVietnamese
-                    ? "Đang chạy 4 góc quay điện ảnh (20s) + ghi biểu đồ Nhiệt / Xung / Điện… · \(rtTag)"
-                    : "Running 4-cut cinema benchmark (20s) + recording Temp / Clock / Power telemetry… · \(rtTag)"
+                hintLabel?.stringValue = l10n.t(
+                    "Đang chạy 4 góc quay điện ảnh (20s) + ghi biểu đồ Nhiệt / Xung / Điện… · \(rtTag)",
+                    "Running 4-cut cinema benchmark (20s) + recording Temp / Clock / Power telemetry… · \(rtTag)")
             }
             return
         }
 
         switch mode {
         case .dlssSplit:
-            hintLabel?.stringValue = isVietnamese
-                ? "TRÁI: NVIDIA DLSS 4 (1440×810) | PHẢI: Gốc 640×360 · Kéo vạch so sánh · \(rtTag)"
-                : "LEFT: NVIDIA DLSS 4 (1440×810) | RIGHT: Raw 640×360 · Drag divider · \(rtTag)"
+            hintLabel?.stringValue = l10n.t(
+                "TRÁI: NVIDIA DLSS 4 (1440×810) | PHẢI: Gốc 640×360 · Kéo vạch so sánh · \(rtTag)",
+                "LEFT: NVIDIA DLSS 4 (1440×810) | RIGHT: Raw 640×360 · Drag divider · \(rtTag)")
         case .rtDlss:
-            hintLabel?.stringValue = isVietnamese
-                ? "Kéo xoay camera, cuộn zoom, nhấp đúp 4 góc quay điện ảnh · \(rtTag)"
-                : "Drag to orbit, scroll to zoom, double-click for 4-cut cinema camera · \(rtTag)"
+            hintLabel?.stringValue = l10n.t(
+                "Kéo xoay camera, cuộn zoom, nhấp đúp 4 góc quay điện ảnh · \(rtTag)",
+                "Drag to orbit, scroll to zoom, double-click for 4-cut cinema camera · \(rtTag)")
         case .rtNative:
-            hintLabel?.stringValue = isVietnamese
-                ? "Ray Tracing gốc 1440×810 (5× số tia) · Bấm 'Benchmark (20s)' hoặc 'Stress (20×)' · \(rtTag)"
-                : "Native 1440×810 RT (5× rays) · Click 'Benchmark (20s)' or 'Stress (20×)' · \(rtTag)"
+            hintLabel?.stringValue = l10n.t(
+                "Ray Tracing gốc 1440×810 (5× số tia) · Bấm 'Benchmark (20s)' hoặc 'Stress (20×)' · \(rtTag)",
+                "Native 1440×810 RT (5× rays) · Click 'Benchmark (20s)' or 'Stress (20×)' · \(rtTag)")
         case .rawLowRes:
-            hintLabel?.stringValue = isVietnamese
-                ? "Đầu vào 640×360 chưa qua DLSS · Kéo chuột xoay camera tự do · \(rtTag)"
-                : "Raw 640×360 input without DLSS · Drag to orbit camera · \(rtTag)"
+            hintLabel?.stringValue = l10n.t(
+                "Đầu vào 640×360 chưa qua DLSS · Kéo chuột xoay camera tự do · \(rtTag)",
+                "Raw 640×360 input without DLSS · Drag to orbit camera · \(rtTag)")
         }
     }
 
@@ -771,7 +774,7 @@ final class GPUDemoWindowController: NSObject, NSWindowDelegate {
         else { grade = "SOLID" }
 
         let modeName: String = (mode == .rtNative)
-            ? (isVietnamese ? "RT Gốc 1440×810 (Native)" : "Native 1440×810 RT")
+            ? l10n.t("RT Gốc 1440×810 (Native)", "Native 1440×810 RT")
             : "RT + NVIDIA DLSS 4 (640×360 → 1440×810)"
 
         var stabilityPct: Double? = nil
@@ -882,7 +885,7 @@ final class GPUDemoWindowController: NSObject, NSWindowDelegate {
     private func setupMetalPipeline() -> Bool {
         lastErrorMessage = nil
         guard let dev = pickPreferredDevice(), let q = dev.makeCommandQueue() else {
-            lastErrorMessage = isVietnamese ? "Không tìm thấy thiết bị Metal." : "No Metal device available."
+            lastErrorMessage = l10n.t("Không tìm thấy thiết bị Metal.", "No Metal device available.")
             return false
         }
         self.device = dev
@@ -1262,7 +1265,7 @@ final class GPUDemoWindowController: NSObject, NSWindowDelegate {
             }
             let resTag: String = isNativeMode ? "1440×810 Native" : "640×360 → 1440×810 (2.25×)"
             let dlssTag: String = isNativeMode
-                ? (isVietnamese ? "DLSS Tắt" : "DLSS Off")
+                ? l10n.t("DLSS Tắt", "DLSS Off")
                 : scalerClassName
             let benchCountdown: String
             if benchmarkActive && stressTestActive {
