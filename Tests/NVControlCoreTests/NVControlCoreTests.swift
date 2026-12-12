@@ -426,6 +426,21 @@ final class NVControlCoreTests: XCTestCase {
         XCTAssertFalse(gpu.isSmallBar)
     }
 
+    func testVramPrefersDriverTotalOverMetalWorkingSet() {
+        var gpu = GpuHardwareInfo()
+        gpu.recommendedVramMB = 5816
+        XCTAssertEqual(gpu.vramMB, 5816)
+        gpu.totalVramMB = 8192
+        XCTAssertEqual(gpu.vramMB, 8192)
+        XCTAssertEqual(gpu.recommendedVramMB, 5816)
+
+        // BAR1 larger than the working set but smaller than VRAM is still Small-BAR.
+        gpu.bar1SizeMB = 6144
+        XCTAssertTrue(gpu.isSmallBar)
+        gpu.bar1SizeMB = 8192
+        XCTAssertFalse(gpu.isSmallBar)
+    }
+
     func testBareBootArgFlagRoundTripForTuringAndSmallBar() throws {
         let base = "keepsyms=1 alcid=11 nvfb=1 nvaccel=1"
         let planOn = try ConfigEngine.buildPlan(

@@ -240,7 +240,10 @@ public struct NullMothGameModeStatus: Equatable, Sendable {
 public struct GpuHardwareInfo: Equatable, Sendable {
     public var name: String = "NVIDIA GPU"
     public var architecture: GpuArchitecture = .unknown
+    /// Metal's recommendedMaxWorkingSetSize: a per-app budget, NOT the card's VRAM size.
     public var recommendedVramMB: Int = 0
+    /// Physical VRAM reported by the driver in the IORegistry (VRAM,totalMB / vramTotalBytes).
+    public var totalVramMB: Int = 0
     public var bar1SizeMB: Int? = nil
     public var hasTensorCores: Bool = true
     public var hasUnifiedMemory: Bool = false
@@ -252,8 +255,13 @@ public struct GpuHardwareInfo: Equatable, Sendable {
     public var dlssHasFrameGen: Bool = false
 
     public var isSmallBar: Bool {
-        guard let bar1 = bar1SizeMB, bar1 > 0, recommendedVramMB > 0 else { return false }
-        return bar1 < recommendedVramMB
+        guard let bar1 = bar1SizeMB, bar1 > 0, vramMB > 0 else { return false }
+        return bar1 < vramMB
+    }
+
+    /// Best available VRAM size: driver-reported total, else the Metal working set.
+    public var vramMB: Int {
+        totalVramMB > 0 ? totalVramMB : recommendedVramMB
     }
 
     public var displayName: String {

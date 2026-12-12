@@ -363,6 +363,38 @@ public enum SystemAccess {
         return parseBar1SizeMB(fromNvrmBars: str)
     }
 
+    /// Physical VRAM size from the IORegistry. Metal's recommendedMaxWorkingSetSize
+    /// is only a per-app budget (~70% of VRAM on NVMTL), so it must not be shown as VRAM.
+    /// Only NVIDIA driver classes are searched, so another GPU's VRAM is never picked up.
+    public static func readTotalVramMB() -> Int? {
+        let searchOpts = IOOptionBits(kIORegistryIterateRecursively | kIORegistryIterateParents)
+        for className in ["NVAccel", "NVRM"] {
+            guard let matching = IOServiceMatching(className) else { continue }
+            var iter: io_iterator_t = 0
+            guard IOServiceGetMatchingServices(kIOMainPortDefault, matching, &iter) == KERN_SUCCESS else { continue }
+            defer { IOObjectRelease(iter) }
+            while case let service = IOIteratorNext(iter), service != IO_OBJECT_NULL {
+                defer { IOObjectRelease(service) }
+                if let v = IORegistryEntrySearchCFProperty(service, kIOServicePlane, "VRAM,totalMB" as CFString,
+                                                           kCFAllocatorDefault, searchOpts) as? NSNumber,
+                   v.intValue > 0 {
+                    return v.intValue
+                }
+                if let v = IORegistryEntrySearchCFProperty(service, kIOServicePlane, "VRAM,totalsize" as CFString,
+                                                           kCFAllocatorDefault, searchOpts) as? NSNumber,
+                   v.uint64Value > 0 {
+                    return Int(v.uint64Value / (1024 * 1024))
+                }
+                if let stats = IORegistryEntryCreateCFProperty(service, "PerformanceStatistics" as CFString,
+                                                               kCFAllocatorDefault, 0)?.takeRetainedValue() as? [String: Any],
+                   let v = stats["vramTotalBytes"] as? NSNumber, v.uint64Value > 0 {
+                    return Int(v.uint64Value / (1024 * 1024))
+                }
+            }
+        }
+        return nil
+    }
+
     public static func readDriverVersion() -> String? {
         guard let raw = try? String(contentsOfFile: "/Library/NullMoth/driver-version", encoding: .utf8) else {
             return nil
@@ -439,6 +471,7 @@ public enum SystemAccess {
             info.hasTensorCores = GpuArchitecture.detectHasTensorCores(from: dev.name)
             info.recommendedVramMB = Int(dev.recommendedMaxWorkingSetSize / (1024 * 1024))
             info.bar1SizeMB = readBar1SizeMB()
+            info.totalVramMB = readTotalVramMB() ?? 0
             info.hasUnifiedMemory = dev.hasUnifiedMemory
             info.metalDetected = true
             info.supportsRaytracing = dev.supportsRaytracing
@@ -1190,8 +1223,9 @@ public enum SystemAccess {
             String(format: "Host RAM: %.1f GiB", hostRAMGiB),
             "GPU: \(gpu.name) [\(gpu.architecture.rawValue)]",
             "Driver Package Version: \(readDriverVersion() ?? "unknown")",
+            "VRAM: \(gpu.totalVramMB > 0 ? "\(gpu.totalVramMB) MB" : "unknown")",
             "Metal Working Set: \(gpu.recommendedVramMB) MB (detected=\(gpu.metalDetected), tensorCores=\(gpu.hasTensorCores))",
-            "BAR1 Aperture: \(gpu.bar1SizeMB.map { "\($0) MB (\($0 < gpu.recommendedVramMB ? "Small-BAR" : "Full-BAR"))" } ?? "unknown")",
+            "BAR1 Aperture: \(gpu.bar1SizeMB.map { "\($0) MB (\(gpu.isSmallBar ? "Small-BAR" : "Full-BAR"))" } ?? "unknown")",
             ""
         ]
 
