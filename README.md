@@ -13,7 +13,7 @@
   <a href="https://github.com/xnpty/NVControl/releases/latest"><img src="https://img.shields.io/github/v/release/xnpty/NVControl?color=76B900&style=flat-square" alt="Latest Release" /></a>
   <img src="https://img.shields.io/badge/macOS-15.0%2B%20x86__64-1A1D21?style=flat-square" alt="macOS 15+" />
   <img src="https://img.shields.io/badge/Swift-6.0%20%C2%B7%20Metal%20%2B%20MetalFX-1A1D21?style=flat-square" alt="Swift 6 + Metal" />
-  <img src="https://img.shields.io/badge/UI-Ti%E1%BA%BFng%20Vi%E1%BB%87t%20%7C%20English%20%7C%20%E0%A6%AC%E0%A6%BE%E0%A6%82%E0%A6%B2%E0%A6%BE-1A1D21?style=flat-square" alt="Vietnamese, English & Bangla" />
+  <img src="https://img.shields.io/badge/UI-EN%20%7C%20VI%20%7C%20BN%20%7C%20RU-1A1D21?style=flat-square" alt="English, Vietnamese, Bangla and Russian" />
   <a href="LICENSE"><img src="https://img.shields.io/badge/License-MIT-1A1D21?style=flat-square" alt="MIT License" /></a>
 </p>
 
@@ -35,7 +35,7 @@
 
 | Pillar | What You Get |
 | :--- | :--- |
-| **Pure Swift 6 + Metal** | Native SwiftUI + AppKit + MetalFX app (`0.0%` idle CPU, window-occlusion pause, On-Demand gaming mode, full **Tiếng Việt / English / বাংলা** live switch — zero Electron). |
+| **Pure Swift 6 + Metal** | Native SwiftUI + AppKit + MetalFX app (`0.0%` idle CPU, window-occlusion pause, On-Demand gaming mode, **English** by default with live switching to **Tiếng Việt / বাংলা / Русский** — zero Electron). |
 | **Out-of-the-Box Telemetry** | Dual-layer monitoring: bundled 46 KB `nvmtl-smi` helper (full RUSD temp, watts, clocks, P-State, fan, throttle decode) **plus** always-on native IOKit `NVAccel` (`PerformanceStatistics`) fallback. |
 | **Multi-GPU & Small-BAR Aware** | Reads physical BAR1 size from `NVRM` (`nvrm-bars`), recognizes GTX 16 / T-series / RTX 20–50, auto-tunes safe presets, and provides 1-click **Turing OpenGL/Zink Anti-Flicker**. |
 | **Port Horizon RTX Benchmark** | 212k-triangle **Metal BVH Ray Tracing + NGX DLSS 4** showcase inspired by 3DMark Port Royal, with real-time synchronized graphs and a 20-loop thermal stability stress test. |
@@ -101,6 +101,10 @@
 - **3DMark-Style Results & Stress Test:** 4 choreographed cinema cuts (20s Graphics Benchmark) + **20-Loop Thermal Stability Stress Test** (`PASSED >= 97.0%`), synchronized telemetry graphs (`FPS`, `Temp °C`, `Clock MHz`, `Power W`), `1% Low` / `0.1% Low`, Peak `MRays/s`, DLSS speedup ratio, and `.json` export.
 
 ### Full Tunable Reference (~60 Driver Options)
+
+In **3D & Performance**, start with **Basic** to choose a preset, adjust game priorities or jump to frame limits and display settings. Select **Advanced** for driver controls. Search works across both views. Presets are saved only after **Review & Apply**. Some advanced tools take effect immediately.
+
+NVControl reads the local NVMTL installation, driver configuration and boot arguments at startup. It rechecks them when the window regains focus or monitored driver files change. The sidebar shows the detected version when available. Unrecognized settings stay read-only. Detection uses known option names in installed binaries, so custom builds can have unrecognized features. Saved settings may still require an app restart, logout or reboot. Per-process overrides can also affect the running driver.
 
 <details>
 <summary><strong>Expand complete list of supported <code>nvrm610.conf</code>, <code>boot-args</code>, and per-app settings</strong></summary>

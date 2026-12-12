@@ -390,7 +390,7 @@ cat > "$APP/Contents/Info.plist" <<'PLIST'
 <plist version="1.0">
 <dict>
     <key>CFBundleDevelopmentRegion</key>
-    <string>vi</string>
+    <string>en</string>
     <key>CFBundleExecutable</key>
     <string>NVControl</string>
     <key>CFBundleIconFile</key>

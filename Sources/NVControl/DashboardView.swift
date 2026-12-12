@@ -12,7 +12,7 @@ struct DashboardView: View {
                 gpuHeroCard
                 gaugesRow
                 liveChartAndMemoryRow
-                presetsSection
+                PerformancePresetsView(viewModel: viewModel)
             }
             .padding(.horizontal, 24)
             .padding(.top, 18)
@@ -452,21 +452,28 @@ struct DashboardView: View {
         .background(NVTheme.canvasBg, in: RoundedRectangle(cornerRadius: 8, style: .continuous))
         .overlay(RoundedRectangle(cornerRadius: 8, style: .continuous).strokeBorder(NVTheme.hairline, lineWidth: 1))
     }
+}
 
-    // MARK: - Quick Performance Presets
+struct PerformancePresetsView: View {
+    @Bindable var viewModel: AppViewModel
+    private var l: L10n { viewModel.l10n }
 
-    private var presetsSection: some View {
+    var body: some View {
         VStack(alignment: .leading, spacing: 10) {
-            HStack {
-                Text(l.t("Cấu hình nhanh (Presets)", "Quick Performance Presets"))
-                    .font(.system(size: 13, weight: .semibold))
-                    .foregroundStyle(NVTheme.textSecondary)
-                Spacer()
+            if viewModel.driver == nil {
+                ProgressView().controlSize(.small)
+            } else if viewModel.driver?.conf == nil || viewModel.driver?.supportedIDs.isEmpty == true {
+                Text(l.unavailable).foregroundStyle(NVTheme.warning)
             }
+            Text(l.t("Chọn cấu hình rồi bấm Xem & Áp dụng để lưu. Bấm lại cấu hình đã chọn để về mặc định.",
+                     "Choose a preset, then Review & Apply to save. Click the selected preset again to restore defaults."))
+                .font(.callout)
+                .foregroundStyle(NVTheme.textSecondary)
 
             LazyVGrid(columns: [GridItem(.flexible()), GridItem(.flexible())], spacing: 12) {
                 ForEach(viewModel.presets) { preset in
                     let active = viewModel.matchesPreset(preset)
+                    let staged = active && preset.values.keys.contains { viewModel.savedValues[$0] != viewModel.value(for: $0) }
                     Button {
                         withAnimation(.easeOut(duration: 0.14)) {
                             viewModel.applyPreset(preset)
@@ -490,23 +497,27 @@ struct DashboardView: View {
                                         Spacer()
                                         if active {
                                             StatusPill(
-                                                text: preset.id == "safe-stock"
-                                                    ? l.t("Đang dùng", "Active")
-                                                    : l.t("Đang bật · Bấm để tắt", "Active · Click to off"),
-                                                tone: .positive
+                                                text: staged ? l.t("Chưa lưu", "Unsaved") : l.t("Đã lưu", "Saved"),
+                                                tone: staged ? .warning : .positive
                                             )
                                         }
                                     }
-                                    Text(l.presetSubtitle(preset, arch: viewModel.gpuInfo.architecture, isSmallBar: viewModel.gpuInfo.isSmallBar))
+                                    Text(l.presetSubtitle(preset))
                                         .font(.system(size: 11.5))
                                         .foregroundStyle(NVTheme.textSecondary)
                                         .multilineTextAlignment(.leading)
-                                        .lineLimit(2)
+                                        .fixedSize(horizontal: false, vertical: true)
                                 }
+                                .frame(maxWidth: .infinity, alignment: .leading)
                             }
+                            .frame(maxWidth: .infinity, minHeight: 62, alignment: .topLeading)
+                            .contentShape(Rectangle())
                         }
                     }
                     .buttonStyle(.plain)
+                    .accessibilityAddTraits(active ? .isSelected : [])
+                    .disabled(!viewModel.canSelect(preset) || (active && preset.id == "safe-stock"))
+                    .help(viewModel.canSelect(preset) ? l.presetSubtitle(preset) : l.unavailable)
                 }
             }
         }

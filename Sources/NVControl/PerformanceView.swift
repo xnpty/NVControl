@@ -5,190 +5,297 @@ struct PerformanceView: View {
     @Bindable var viewModel: AppViewModel
     private var l: L10n { viewModel.l10n }
 
+    @AppStorage("NVControl.performance.advanced") private var advanced = false
+
+    var body: some View {
+        let search = SettingsSearch(viewModel.performanceSearchText)
+        VStack(spacing: 0) {
+            HStack(spacing: 14) {
+                if search.isEmpty {
+                    Picker(l.t("Mức tùy chỉnh", "Settings level"), selection: $advanced) {
+                        Text(l.t("Cơ bản", "Basic")).tag(false)
+                        Text(l.t("Nâng cao", "Advanced")).tag(true)
+                    }
+                    .labelsHidden()
+                    .pickerStyle(.segmented)
+                    .frame(width: 198)
+                } else {
+                    Text(l.t("Kết quả tìm kiếm", "Search results"))
+                        .font(.system(size: 13, weight: .semibold))
+                        .frame(width: 198, alignment: .leading)
+                }
+                searchField
+            }
+            .padding(.horizontal, 24)
+            .padding(.vertical, 14)
+
+            ScrollView {
+                LazyVStack(alignment: .leading, spacing: 18) {
+                    if !search.isEmpty {
+                        searchResults(search)
+                    } else if advanced {
+                        advancedSettings
+                    } else {
+                        basicSettings
+                    }
+                }
+                .padding(.horizontal, 24)
+                .padding(.bottom, viewModel.hasPendingChanges ? 84 : 24)
+            }
+            .id(search.isEmpty ? (advanced ? "advanced" : "basic") : "results")
+        }
+    }
+
+    private var searchField: some View {
+        HStack(spacing: 8) {
+            Image(systemName: "magnifyingglass")
+                .font(.system(size: 12))
+                .foregroundStyle(NVTheme.textTertiary)
+            TextField(
+                l.t("Tìm mọi tùy chọn, ví dụ FPS, độ trễ, DLSS", "Search all settings, e.g. FPS, latency, DLSS"),
+                text: $viewModel.performanceSearchText
+            )
+            .textFieldStyle(.plain)
+            .font(.system(size: 12.5))
+            if !viewModel.performanceSearchText.isEmpty {
+                Button {
+                    viewModel.performanceSearchText = ""
+                } label: {
+                    Image(systemName: "xmark.circle.fill")
+                        .font(.system(size: 12))
+                        .foregroundStyle(NVTheme.textTertiary)
+                }
+                .buttonStyle(.plain)
+                .accessibilityLabel(l.t("Xóa tìm kiếm", "Clear search"))
+            }
+        }
+        .padding(.horizontal, 12)
+        .padding(.vertical, 8)
+        .background(NVTheme.surface, in: RoundedRectangle(cornerRadius: 9, style: .continuous))
+        .overlay(RoundedRectangle(cornerRadius: 9, style: .continuous).strokeBorder(NVTheme.hairline, lineWidth: 1))
+    }
+
+    @ViewBuilder
+    private var basicSettings: some View {
+        PerformancePresetsView(viewModel: viewModel)
+        HStack(spacing: 12) {
+            shortcut(.programs, l.t("Giới hạn FPS theo ứng dụng", "Set frame limits per app"))
+            shortcut(.display, l.t("Tần số quét, HDR và màu sắc", "Refresh rate, HDR and color"))
+        }
+        ProGroupCard(title: l.t("Tùy chọn khi chơi game", "Game settings"), icon: "gamecontroller") {
+            settingsList(descriptors(["app-profiles", "game-priority", "game-lower-bg"]))
+        }
+        Text(l.t("Giữ Mặc định nếu bạn chưa chắc nên chọn gì. Mở Nâng cao để chỉnh DLSS, bộ nhớ và các tùy chọn hệ thống.",
+                 "Leave these on Auto if you're unsure. Open Advanced for DLSS, memory and system settings."))
+            .font(.callout)
+            .foregroundStyle(NVTheme.textSecondary)
+    }
+
+    private func shortcut(_ tab: SidebarTab, _ title: String) -> some View {
+        Button {
+            viewModel.performanceSearchText = ""
+            viewModel.selectedTab = tab
+        } label: {
+            ProCard(padding: 13) {
+                HStack(spacing: 9) {
+                    Image(systemName: tab.icon).foregroundStyle(NVTheme.accent)
+                    Text(title).font(.system(size: 12.5, weight: .medium))
+                    Spacer()
+                    Image(systemName: "chevron.right").foregroundStyle(NVTheme.textSecondary)
+                }
+                .foregroundStyle(NVTheme.textPrimary)
+                .contentShape(Rectangle())
+            }
+        }
+        .buttonStyle(.plain)
+        .accessibilityHint(l.t("Mở mục \(l.tabTitle(tab))", "Opens \(l.tabTitle(tab))"))
+    }
+
+    @ViewBuilder
+    private func searchResults(_ search: SettingsSearch) -> some View {
+        let vi = L10n(lang: .vi)
+        let matches = DriverCatalog.all.filter { d in
+            search.matches([d.id, d.key, d.title, d.subtitle, d.archNote ?? "",
+                            vi.settingTitle(d), vi.settingSubtitle(d), vi.settingArchNote(d) ?? "",
+                            l.settingTitle(d), l.settingSubtitle(d), l.settingArchNote(d) ?? ""].joined(separator: " "))
+        }
+        let settings = matches.filter {
+            $0.group == .kernel || ($0.group == .performance && $0.id != "fps-limit" && $0.id != "card")
+        }
+        let display = matches.contains { $0.group == .display }
+        let programs = matches.contains { $0.group == .video || $0.id == "fps-limit" || $0.id == "card" }
+        let presets = viewModel.presets.contains {
+            search.matches("preset cấu hình nhanh профиль пресет \($0.name) \(vi.presetName($0)) \(l.presetName($0))")
+        }
+        let cache = search.matches("очистить кэш шейдеров clear shader cache dọn bộ nhớ đệm shader SPIR-V AIR")
+        let zink = viewModel.driver?.zinkKeys.isEmpty == false && search.matches("OpenGL Zink мерцание chống nháy Turing flicker OBS NVKZINK_ASYNC_PRESENT NULLMOTH_PRESENT_MAILBOX NVKZINK_SKIP_FLUSH_EVERY NVKZINK_GLTHREAD NVKZINK_NO_ERROR NVKZINK_PRESENT NVKZINK_OBS_COMPAT")
+        let kernel = viewModel.liveControls != LiveKernelControls() &&
+            search.matches("live kernel ядро trực tiếp VSync debug.nvrm_tgp_enable debug.nvaccel_iop_flip debug.nvrmfb_flip_interval debug.nvaccel_iop_async debug.nvaccel_surface_gpu_on debug.nvrmfb_vram_prezero")
+        let gm = viewModel.gameModeStatus
+        let game = (gm.serviceInstalled || gm.daemonPlistExists || gm.indicatorPlistExists) &&
+            search.matches("NullMoth Game Mode игровой режим chế độ chơi game")
+        let sleep = search.matches("Sleep S3 wake сон пробуждение ngủ đánh thức màn hình")
+        let smooth = search.matches("macOS smoothness boost плавность анимации Dock Finder cửa sổ độ mượt hiệu ứng windows animations")
+
+        if presets { PerformancePresetsView(viewModel: viewModel) }
+        if programs { shortcut(.programs, l.t("Theo ứng dụng · FPS, video và GPU", "Programs · FPS, video and GPUs")) }
+        if display { shortcut(.display, l.t("Màn hình · Tần số quét, HDR và màu sắc", "Display · Refresh rate, HDR and color")) }
+        if !settings.isEmpty {
+            ProGroupCard(title: l.t("Tùy chọn 3D và hiệu năng", "3D and performance settings"), icon: "slider.horizontal.3") {
+                settingsList(settings)
+            }
+        }
+        if cache || zink || kernel || game || sleep || smooth {
+            instantNotice
+            if cache { cacheCard }
+            if kernel { liveKernelTogglesCard }
+            if zink { liveZinkControlsCard }
+            if game { nullMothGameModeCard }
+            if sleep { s3SleepControlCard }
+            if smooth { macOSSmoothnessCard }
+        } else if matches.isEmpty && !presets {
+            ContentUnavailableView {
+                Label(l.t("Không tìm thấy tùy chọn", "No matching settings"), systemImage: "magnifyingglass")
+            } actions: {
+                Button(l.t("Xóa tìm kiếm", "Clear search")) { viewModel.performanceSearchText = "" }
+            }
+        }
+    }
+
+    private var instantNotice: some View {
+        Label(l.t("Một số thao tác bên dưới có hiệu lực ngay, không qua bước Xem & Áp dụng.",
+                  "Some actions below take effect immediately and skip Review & Apply."), systemImage: "bolt.circle")
+            .font(.callout)
+            .foregroundStyle(NVTheme.warning)
+    }
+
+    @ViewBuilder
+    private var advancedSettings: some View {
+        instantNotice
+        cacheCard
+        liveKernelTogglesCard
+        if viewModel.driver?.zinkKeys.isEmpty == false { liveZinkControlsCard }
+        nullMothGameModeCard
+        s3SleepControlCard
+        macOSSmoothnessCard
+
+        if !vramSettings.isEmpty {
+            ProGroupCard(title: l.t("VRAM, Nén màu, BAR1 & Bộ nhớ Shared", "VRAM, Compression, BAR1 & Shared Memory"), icon: "memorychip") {
+                settingsList(vramSettings)
+            }
+        }
+
+        if !engineSettings.isEmpty {
+            ProGroupCard(title: l.t("NVK Engine, Công suất Desktop & Xung GPU", "NVK Engine, Desktop Power & GPU Boost"), icon: "flame") {
+                settingsList(engineSettings)
+            }
+        }
+
+        if !dlssRtSettings.isEmpty {
+            ProGroupCard(title: l.t("DLSS / MetalFX & Ray Tracing", "DLSS / MetalFX & Ray Tracing"), icon: "sparkles") {
+                VStack(spacing: 0) {
+                    dlssRtLiveTestBanner
+                    Rectangle().fill(NVTheme.hairline).frame(height: 1)
+                    settingsList(dlssRtSettings)
+                }
+            }
+        }
+
+        if !aiMlSettings.isEmpty {
+            ProGroupCard(title: l.t("Tăng tốc AI / CoreML & Tensor Core (NVConv)", "AI / CoreML & Tensor-Core Acceleration (NVConv)"), icon: "brain.head.profile") {
+                settingsList(aiMlSettings)
+            }
+        }
+
+        if !pipelineSettings.isEmpty {
+            ProGroupCard(title: l.t("Pipeline Metal, Hazard & Compute GDQ", "Metal Pipeline, Hazard & Compute GDQ"), icon: "cpu") {
+                settingsList(pipelineSettings)
+            }
+        }
+
+        if !latencySettings.isEmpty {
+            ProGroupCard(title: l.t("Độ trễ, Shader Cache & Tiện ích", "Latency, Shader Cache & Profiles"), icon: "bolt") {
+                settingsList(latencySettings)
+            }
+        }
+
+        if !kernelSettings.isEmpty {
+            ProGroupCard(title: l.t("Kernel NVRM, Turing / Small-BAR & Nguồn (Cần khởi động lại)", "NVRM Kernel, Turing / Small-BAR & Power (Reboot Required)"), icon: "gearshape.2") {
+                settingsList(kernelSettings)
+            }
+        }
+    }
+
+    private func descriptors(_ ids: [String]) -> [SettingDescriptor] {
+        ids.compactMap { DriverCatalog.byId[$0] }
+    }
+
     private var vramSettings: [SettingDescriptor] {
-        filter(["color-compression", "local-map-sysmem", "nvk-bar-vram", "shared-vram", "shared-vram-budget", "vram-headroom", "surfin-stage-batch", "vram-spill", "private-pool", "image-pool"])
+        descriptors(["color-compression", "local-map-sysmem", "nvk-bar-vram", "shared-vram", "shared-vram-budget", "vram-headroom", "surfin-stage-batch", "vram-spill", "private-pool", "image-pool"])
     }
 
     private var engineSettings: [SettingDescriptor] {
-        filter(["gpu-boost", "maxpower-mw", "event-wait", "nvk-zcull", "nvk-depth-compr", "nvk-transfer-queue", "game-priority", "game-lower-bg"])
+        descriptors(["gpu-boost", "maxpower-mw", "event-wait", "nvk-zcull", "nvk-depth-compr", "nvk-transfer-queue", "game-priority", "game-lower-bg"])
     }
 
     private var dlssRtSettings: [SettingDescriptor] {
-        filter(["dlss", "dlss-preset", "dlss-rr", "dlss-fg", "hwrt", "nvk-hwrt-query", "nvk-curves", "ws-rt-gate"])
+        descriptors(["dlss", "dlss-preset", "dlss-rr", "dlss-fg", "hwrt", "nvk-hwrt-query", "nvk-curves", "ws-rt-gate"])
     }
 
     private var aiMlSettings: [SettingDescriptor] {
-        filter(["nvconv", "nvconv-tc64", "nvconv-mma", "nvconv-tf32"])
+        descriptors(["nvconv", "nvconv-tc64", "nvconv-mma", "nvconv-tf32"])
     }
 
     private var pipelineSettings: [SettingDescriptor] {
-        filter(["hazard", "hazard-dispatch", "image-layout-general", "gdq-dq", "pretranslate", "pretranslate-threads", "pipeline-threads"])
+        descriptors(["hazard", "hazard-dispatch", "image-layout-general", "gdq-dq", "pretranslate", "pretranslate-threads", "pipeline-threads"])
     }
 
     private var latencySettings: [SettingDescriptor] {
-        filter(["queue-depth", "shader-cache-mb", "app-profiles", "angle-metal", "metal4", "gpu-accounting"])
+        descriptors(["queue-depth", "shader-cache-mb", "app-profiles", "angle-metal", "metal4", "gpu-accounting"])
     }
 
     private var kernelSettings: [SettingDescriptor] {
-        filter(DriverCatalog.all.filter { $0.group == .kernel }.map(\.id))
+        DriverCatalog.all.filter { $0.group == .kernel }
     }
 
-    private func filter(_ ids: [String]) -> [SettingDescriptor] {
-        let items = ids.compactMap { DriverCatalog.byId[$0] }
-        let q = viewModel.performanceSearchText.trimmingCharacters(in: .whitespacesAndNewlines).lowercased()
-        guard !q.isEmpty else { return items }
-        return items.filter { d in
-            d.key.lowercased().contains(q)
-                || d.title.lowercased().contains(q)
-                || d.subtitle.lowercased().contains(q)
-                || l.settingTitle(d).lowercased().contains(q)
-                || l.settingSubtitle(d).lowercased().contains(q)
-        }
-    }
+    private var cacheCard: some View {
+        ProCard(padding: 15) {
+            HStack(spacing: 14) {
+                Image(systemName: "internaldrive")
+                    .font(.system(size: 16, weight: .medium))
+                    .foregroundStyle(NVTheme.textSecondary)
+                    .frame(width: 34, height: 34)
+                    .background(NVTheme.surfaceElevated, in: RoundedRectangle(cornerRadius: 8, style: .continuous))
 
-    var body: some View {
-        ScrollView {
-            LazyVStack(alignment: .leading, spacing: 18) {
-                searchAndCacheRow
-
-                if viewModel.performanceSearchText.isEmpty {
-                    liveKernelTogglesCard
-                    liveZinkControlsCard
-                    nullMothGameModeCard
-                    s3SleepControlCard
-                    macOSSmoothnessCard
+                VStack(alignment: .leading, spacing: 2) {
+                    Text(l.t("Bộ nhớ đệm Shader (SPIR-V & AIR)", "Shader Cache Storage (SPIR-V & AIR)"))
+                        .font(.system(size: 13, weight: .medium))
+                        .foregroundStyle(NVTheme.textPrimary)
+                    Text(l.t(
+                        "Đang chiếm \(ByteCountFormatter.string(fromByteCount: viewModel.shaderCacheBytes, countStyle: .file)) trong thư mục cache hệ thống & người dùng.",
+                        "Using \(ByteCountFormatter.string(fromByteCount: viewModel.shaderCacheBytes, countStyle: .file)) across system and user shader caches."
+                    ))
+                        .font(.system(size: 11.5))
+                        .foregroundStyle(NVTheme.textSecondary)
                 }
-
-                if !vramSettings.isEmpty {
-                    ProGroupCard(title: l.t("VRAM, Nén màu, BAR1 & Bộ nhớ Shared", "VRAM, Compression, BAR1 & Shared Memory"), icon: "memorychip") {
-                        settingsList(vramSettings)
+                Spacer()
+                Button {
+                    Task { await viewModel.clearShaderCaches() }
+                } label: {
+                    HStack(spacing: 5) {
+                        Image(systemName: "trash")
+                            .font(.system(size: 11))
+                        Text(l.t("Dọn Shader Cache", "Clear Cache"))
+                            .font(.system(size: 12, weight: .medium))
                     }
+                    .foregroundStyle(NVTheme.textPrimary)
+                    .padding(.horizontal, 11)
+                    .padding(.vertical, 6)
+                    .background(NVTheme.surfaceElevated, in: RoundedRectangle(cornerRadius: 7, style: .continuous))
+                    .overlay(RoundedRectangle(cornerRadius: 7, style: .continuous).strokeBorder(NVTheme.hairline, lineWidth: 1))
                 }
-
-                if !engineSettings.isEmpty {
-                    ProGroupCard(title: l.t("NVK Engine, Công suất Desktop & Xung GPU", "NVK Engine, Desktop Power & GPU Boost"), icon: "flame") {
-                        settingsList(engineSettings)
-                    }
-                }
-
-                if !dlssRtSettings.isEmpty {
-                    ProGroupCard(title: l.t("DLSS / MetalFX & Ray Tracing", "DLSS / MetalFX & Ray Tracing"), icon: "sparkles") {
-                        VStack(spacing: 0) {
-                            dlssRtLiveTestBanner
-                            Rectangle().fill(NVTheme.hairline).frame(height: 1)
-                            settingsList(dlssRtSettings)
-                        }
-                    }
-                }
-
-                if !aiMlSettings.isEmpty {
-                    ProGroupCard(title: l.t("Tăng tốc AI / CoreML & Tensor Core (NVConv)", "AI / CoreML & Tensor-Core Acceleration (NVConv)"), icon: "brain.head.profile") {
-                        settingsList(aiMlSettings)
-                    }
-                }
-
-                if !pipelineSettings.isEmpty {
-                    ProGroupCard(title: l.t("Pipeline Metal, Hazard & Compute GDQ", "Metal Pipeline, Hazard & Compute GDQ"), icon: "cpu") {
-                        settingsList(pipelineSettings)
-                    }
-                }
-
-                if !latencySettings.isEmpty {
-                    ProGroupCard(title: l.t("Độ trễ, Shader Cache & Tiện ích", "Latency, Shader Cache & Profiles"), icon: "bolt") {
-                        settingsList(latencySettings)
-                    }
-                }
-
-                if !kernelSettings.isEmpty {
-                    ProGroupCard(title: l.t("Kernel NVRM, Turing / Small-BAR & Nguồn (Cần khởi động lại)", "NVRM Kernel, Turing / Small-BAR & Power (Reboot Required)"), icon: "gearshape.2") {
-                        settingsList(kernelSettings)
-                    }
-                }
-
-                if vramSettings.isEmpty && engineSettings.isEmpty && dlssRtSettings.isEmpty && aiMlSettings.isEmpty && pipelineSettings.isEmpty && latencySettings.isEmpty && kernelSettings.isEmpty {
-                    ProCard(padding: 20) {
-                        Text(l.t("Không tìm thấy tùy chọn nào khớp \"\(viewModel.performanceSearchText)\".", "No settings match \"\(viewModel.performanceSearchText)\"."))
-                            .font(.system(size: 12.5))
-                            .foregroundStyle(NVTheme.textSecondary)
-                            .frame(maxWidth: .infinity, alignment: .center)
-                    }
-                }
-            }
-            .padding(.horizontal, 24)
-            .padding(.top, 18)
-            .padding(.bottom, viewModel.hasPendingChanges ? 84 : 24)
-        }
-    }
-
-    private var searchAndCacheRow: some View {
-        VStack(spacing: 12) {
-            HStack(spacing: 8) {
-                Image(systemName: "magnifyingglass")
-                    .font(.system(size: 12))
-                    .foregroundStyle(NVTheme.textTertiary)
-                TextField(
-                    l.t("Tìm nhanh tùy chọn hoặc tên cờ (vd: DLSS, Small-BAR, Turing, NVConv, TF32, MaxPower, noflip…)",
-                        "Filter settings or flag names (e.g. DLSS, Small-BAR, Turing, NVConv, TF32, MaxPower, noflip…)"),
-                    text: $viewModel.performanceSearchText
-                )
-                .textFieldStyle(.plain)
-                .font(.system(size: 12.5))
-                if !viewModel.performanceSearchText.isEmpty {
-                    Button {
-                        viewModel.performanceSearchText = ""
-                    } label: {
-                        Image(systemName: "xmark.circle.fill")
-                            .font(.system(size: 12))
-                            .foregroundStyle(NVTheme.textTertiary)
-                    }
-                    .buttonStyle(.plain)
-                }
-            }
-            .padding(.horizontal, 12)
-            .padding(.vertical, 8)
-            .background(NVTheme.surface, in: RoundedRectangle(cornerRadius: 9, style: .continuous))
-            .overlay(RoundedRectangle(cornerRadius: 9, style: .continuous).strokeBorder(NVTheme.hairline, lineWidth: 1))
-
-            if viewModel.performanceSearchText.isEmpty {
-                ProCard(padding: 15) {
-                    HStack(spacing: 14) {
-                        Image(systemName: "internaldrive")
-                            .font(.system(size: 16, weight: .medium))
-                            .foregroundStyle(NVTheme.textSecondary)
-                            .frame(width: 34, height: 34)
-                            .background(NVTheme.surfaceElevated, in: RoundedRectangle(cornerRadius: 8, style: .continuous))
-
-                        VStack(alignment: .leading, spacing: 2) {
-                            Text(l.t("Bộ nhớ đệm Shader (SPIR-V & AIR)", "Shader Cache Storage (SPIR-V & AIR)"))
-                                .font(.system(size: 13, weight: .medium))
-                                .foregroundStyle(NVTheme.textPrimary)
-                            Text(l.t(
-                                "Đang chiếm \(ByteCountFormatter.string(fromByteCount: viewModel.shaderCacheBytes, countStyle: .file)) trong thư mục cache hệ thống & người dùng.",
-                                "Using \(ByteCountFormatter.string(fromByteCount: viewModel.shaderCacheBytes, countStyle: .file)) across system and user shader caches."
-                            ))
-                                .font(.system(size: 11.5))
-                                .foregroundStyle(NVTheme.textSecondary)
-                        }
-                        Spacer()
-                        Button {
-                            Task { await viewModel.clearShaderCaches() }
-                        } label: {
-                            HStack(spacing: 5) {
-                                Image(systemName: "trash")
-                                    .font(.system(size: 11))
-                                Text(l.t("Dọn Shader Cache", "Clear Cache"))
-                                    .font(.system(size: 12, weight: .medium))
-                            }
-                            .foregroundStyle(NVTheme.textPrimary)
-                            .padding(.horizontal, 11)
-                            .padding(.vertical, 6)
-                            .background(NVTheme.surfaceElevated, in: RoundedRectangle(cornerRadius: 7, style: .continuous))
-                            .overlay(RoundedRectangle(cornerRadius: 7, style: .continuous).strokeBorder(NVTheme.hairline, lineWidth: 1))
-                        }
-                        .buttonStyle(.plain)
-                        .disabled(viewModel.isApplying)
-                    }
-                }
+                .buttonStyle(.plain)
+                .disabled(viewModel.isApplying || !viewModel.canEdit("shader-cache-mb"))
             }
         }
     }
@@ -261,10 +368,10 @@ struct PerformanceView: View {
     private var nullMothGameModeCard: some View {
         let gm = viewModel.gameModeStatus
         let visible = gm.serviceInstalled || gm.daemonPlistExists || gm.indicatorPlistExists
-        let gpOff = viewModel.savedValues["game-priority"] == "0"
-        let bgOff = viewModel.savedValues["game-lower-bg"] == "0"
-        let isEnabled = gm.isAnyServiceRunning || !(gpOff && bgOff && !gm.serviceInstalled)
-        let activeRunning = gm.isAnyServiceRunning
+        let gpOff = viewModel.driver?.configured["game-priority"] == "0"
+        let bgOff = viewModel.driver?.configured["game-lower-bg"] == "0"
+        let isEnabled = gm.isAnyServiceRunning || !gpOff || !bgOff
+        let activeRunning = gm.daemonLoaded
 
         return Group {
             if visible {
@@ -309,7 +416,7 @@ struct PerformanceView: View {
                                 ProgressView().controlSize(.small)
                             } else {
                                 Toggle("", isOn: Binding(
-                                    get: { activeRunning || !gpOff || !bgOff },
+                                    get: { activeRunning },
                                     set: { next in
                                         Task { await viewModel.setNullMothGameModeEnabled(next) }
                                     }
@@ -329,8 +436,8 @@ struct PerformanceView: View {
                                     .font(.system(size: 11))
                                     .foregroundStyle(NVTheme.textTertiary)
                                 Text(l.t(
-                                    "Trạng thái: Daemon \(gm.daemonLoaded ? "chạy" : "dừng") · Indicator \(gm.indicatorLoaded ? "chạy" : "dừng") · GPU Priority=\(viewModel.savedValues["game-priority"] ?? "auto(1)") · Lower BG=\(viewModel.savedValues["game-lower-bg"] ?? "auto(1)").",
-                                    "State: Daemon \(gm.daemonLoaded ? "running" : "stopped") · Indicator \(gm.indicatorLoaded ? "running" : "stopped") · GPU Priority=\(viewModel.savedValues["game-priority"] ?? "auto(1)") · Lower BG=\(viewModel.savedValues["game-lower-bg"] ?? "auto(1)")."
+                                    "Trạng thái: Daemon \(gm.daemonLoaded ? "chạy" : "dừng") · Indicator \(gm.indicatorLoaded ? "chạy" : "dừng") · GPU Priority=\(viewModel.driver?.configured["game-priority"] ?? "auto") · Lower BG=\(viewModel.driver?.configured["game-lower-bg"] ?? "auto").",
+                                    "State: Daemon \(gm.daemonLoaded ? "running" : "stopped") · Indicator \(gm.indicatorLoaded ? "running" : "stopped") · GPU Priority=\(viewModel.driver?.configured["game-priority"] ?? "auto") · Lower BG=\(viewModel.driver?.configured["game-lower-bg"] ?? "auto")."
                                 ))
                                 .font(.system(size: 11))
                                 .foregroundStyle(NVTheme.textTertiary)
@@ -354,6 +461,7 @@ struct PerformanceView: View {
                         }
                     }
                 }
+                .disabled(viewModel.hasPendingChanges || !viewModel.canEdit("game-priority") || !viewModel.canEdit("game-lower-bg"))
             }
         }
     }
@@ -497,6 +605,7 @@ struct PerformanceView: View {
                                         .overlay(RoundedRectangle(cornerRadius: 6, style: .continuous).strokeBorder(NVTheme.accent.opacity(0.38), lineWidth: 1))
                                     }
                                     .buttonStyle(.plain)
+                                    .disabled(viewModel.driver?.bootArgs == nil || viewModel.hasPendingChanges || viewModel.isApplying)
 
                                     if let errDetail = viewModel.s3InstallErrorDetail, !errDetail.isEmpty {
                                         VStack(alignment: .leading, spacing: 6) {
@@ -566,6 +675,7 @@ struct PerformanceView: View {
                     ))
                     .labelsHidden()
                     .toggleStyle(.switch)
+                    .disabled(!viewModel.canEdit("nvrm-s3-fix") || !s3.nvrmKextSupportsS3Fix)
                 }
                 .padding(.horizontal, 16)
                 .padding(.vertical, 12)
@@ -715,6 +825,7 @@ struct PerformanceView: View {
         let z = viewModel.liveZink
         let zd = viewModel.zinkDefaults
         let turingAuto = zd.turingAutoActive
+        let available = viewModel.driver?.zinkKeys ?? []
         return ProGroupCard(
             title: l.t("OpenGL / Zink trực tiếp (Chống nháy Turing / Small-BAR · Không cần mật khẩu)", "Live OpenGL / Zink Controls (Turing / Small-BAR Anti-Flicker · No Password)"),
             icon: "cube.transparent"
@@ -754,6 +865,7 @@ struct PerformanceView: View {
                             .background(NVTheme.accentSoft, in: RoundedRectangle(cornerRadius: 6, style: .continuous))
                             .overlay(RoundedRectangle(cornerRadius: 6, style: .continuous).strokeBorder(NVTheme.accent.opacity(0.35), lineWidth: 1))
                         }
+                        .disabled(!available.isSuperset(of: ["NVKZINK_SKIP_FLUSH_EVERY", "NVKZINK_ASYNC_PRESENT", "NULLMOTH_PRESENT_MAILBOX"]))
                         .buttonStyle(.plain)
                     }
 
@@ -772,6 +884,7 @@ struct PerformanceView: View {
                         .background(NVTheme.surfaceElevated, in: RoundedRectangle(cornerRadius: 6, style: .continuous))
                         .overlay(RoundedRectangle(cornerRadius: 6, style: .continuous).strokeBorder(NVTheme.hairline, lineWidth: 1))
                     }
+                    .disabled(!available.isSuperset(of: ["NVKZINK_SKIP_FLUSH_EVERY", "NVKZINK_ASYNC_PRESENT", "NULLMOTH_PRESENT_MAILBOX", "NVKZINK_GLTHREAD", "NVKZINK_NO_ERROR", "NVKZINK_PRESENT"]))
                     .buttonStyle(.plain)
 
                     Spacer()
@@ -944,6 +1057,7 @@ struct PerformanceView: View {
                 .padding(.vertical, 10)
             }
         }
+        .disabled(available.isEmpty)
     }
 
     private func zinkChoiceRow(
@@ -979,6 +1093,8 @@ struct PerformanceView: View {
             }
             .labelsHidden()
             .frame(width: 175)
+            .disabled(viewModel.driver?.zinkKeys.contains(key) != true)
+            .accessibilityLabel(title)
         }
         .padding(.horizontal, 16)
         .padding(.vertical, 11)

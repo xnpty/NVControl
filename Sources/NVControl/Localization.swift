@@ -1,33 +1,18 @@
 import Foundation
 import NVControlCore
 
-enum AppLanguage: String, CaseIterable, Identifiable, Sendable {
-    case vi = "vi"
-    case en = "en"
-    case bn = "bn"
-
-    var id: String { rawValue }
-    var shortLabel: String { rawValue.uppercased() }
-    var displayName: String {
-        switch self {
-        case .vi: return "Tiếng Việt"
-        case .en: return "English"
-        case .bn: return "বাংলা"
-        }
-    }
-}
-
 struct L10n: Sendable {
     let lang: AppLanguage
 
     var isVI: Bool { lang == .vi }
 
-    /// Languages other than Vietnamese are looked up by their English text (see `BanglaStrings`).
+    /// Missing translations fall back to the English source.
     func t(_ vi: String, _ en: LocalizedText) -> String {
         switch lang {
         case .vi: return vi
         case .en: return en.english
         case .bn: return en.translated(using: BanglaStrings.table)
+        case .ru: return en.translated(using: RussianStrings.table)
         }
     }
 
@@ -58,7 +43,7 @@ struct L10n: Sendable {
         case .display:
             return t("HDR, màu sắc, VRR / G-Sync, ColorSync LUT và độ phân giải HiDPI", "HDR, color output, VRR / G-Sync, ColorSync LUT, and HiDPI scaling")
         case .performance:
-            return t("Tinh chỉnh nén VRAM, BAR1, Metal Hazard, GDQ, Shader Cache và Kernel", "VRAM compression, BAR1, Metal Hazard, GDQ, Shader Cache, and Kernel")
+            return t("Chọn cấu hình có sẵn hoặc tùy chỉnh từng tính năng", "Choose a preset or adjust individual settings")
         case .programs:
             return t("Giới hạn FPS riêng từng game/app, giải mã video NVDEC và Multi-GPU", "Per-app FPS caps, NVDEC video decode allowlist, and Multi-GPU routing")
         case .system:
@@ -87,40 +72,66 @@ struct L10n: Sendable {
 
     func presetName(_ preset: PerformancePreset) -> String {
         switch preset.id {
-        case "balanced-apps": return t("Cân bằng (Khuyên dùng)", "Balanced Apps")
-        case "max-gaming": return t("Tối đa chơi game", "Max Gaming")
-        case "low-latency": return t("Độ trễ siêu thấp", "Low Latency")
-        case "safe-stock": return t("Mặc định an toàn", "Stock Safe")
+        case "balanced-apps": return t("Cân bằng", "Balanced")
+        case "max-gaming": return t("Chơi game", "Gaming")
+        case "low-latency": return t("Độ trễ thấp", "Low Latency")
+        case "safe-stock": return t("Mặc định", "Driver Default")
         default: return preset.name
         }
     }
 
-    func presetSubtitle(_ preset: PerformancePreset, arch: GpuArchitecture, isSmallBar: Bool = false) -> String {
+    func presetSubtitle(_ preset: PerformancePreset) -> String {
         switch preset.id {
         case "balanced-apps":
-            return isSmallBar
-                ? t("Tối ưu an toàn Small-BAR: nén màu DCC, giữ descriptor trên RAM, bật VRAM spill & Hazard cho ứng dụng.",
-                    "Small-BAR safe profile: DCC, System-RAM descriptors, VRAM spill & Hazard for apps; WindowServer untouched.")
-                : t("Bật nén màu DCC, BAR1 VRAM, Shared VRAM & Hazard cho ứng dụng; giữ WindowServer nguyên bản.",
-                    "DCC, BAR1 VRAM, Shared VRAM & Hazard for apps while keeping WindowServer untouched.")
+            return t("Phù hợp cho công việc hằng ngày và nhiều ứng dụng cùng lúc.",
+                     "A good starting point for everyday work and multitasking.")
         case "max-gaming":
-            return arch.supportsGDQ
-                ? t("Đầy đủ tối ưu Balanced + bật nối chuỗi compute phần cứng GDQ cho \(archLabel(arch)).",
-                    "All Balanced tuning plus hardware Dependent-QMD chaining (GDQ) for \(archLabel(arch)).")
-                : t("Đầy đủ tối ưu đồ họa & giảm độ trễ khung hình tối đa cho \(archLabel(arch)).",
-                    "Full graphics optimizations tuned for lowest frame latency on \(archLabel(arch)).")
+            return t("Điều chỉnh cách GPU xử lý khung hình khi chơi game.",
+                     "Tune how the GPU processes frames for games.")
         case "low-latency":
-            return t("Cân bằng + hạ hàng đợi GPU xuống 4 khung hình để phản hồi chuột/phím nhạy nhất.",
-                     "Balanced tuning plus reduced GPU queue depth (4 frames) for snappier input.")
+            return t("Giới hạn hàng đợi ở 4 khung hình để chuột và phím phản hồi nhanh hơn.",
+                     "Queue up to 4 frames for quicker mouse and keyboard response.")
         case "safe-stock":
-            return t("Gỡ toàn bộ cờ tối ưu trong block cá nhân để về hành vi mặc định khi cần kiểm lỗi.",
-                     "Clears custom performance overrides in nvrm610.conf to restore baseline behavior.")
-        default:
-            return preset.subtitle
+            return t("Đưa các mục trong cấu hình nhanh về mặc định của driver.",
+                     "Reset only the settings managed by these presets.")
+        default: return preset.subtitle
         }
     }
 
+    var unavailable: String { t("Không khả dụng với driver này", "Unavailable with this driver") }
+    var configChanged: String {
+        t("Cấu hình driver đã thay đổi hoặc không đọc được. Hãy kiểm tra lại trước khi lưu.",
+          "Driver settings changed or could not be read. Review them again before saving.")
+    }
+    var notVerified: String {
+        t("Không xác nhận được thay đổi. Hãy kiểm tra lại trạng thái driver.",
+          "Could not verify the change. Check the driver settings again.")
+    }
+
+    func reviewValue(_ value: String?, for d: SettingDescriptor) -> String {
+        guard let value else { return t("Mặc định", "default") }
+        switch d.kind {
+        case .toggle:
+            if value == "1" { return t("Bật", "On") }
+            if value == "0" { return t("Tắt", "Off") }
+        case .choice(let options):
+            if let option = options.first(where: { $0.value == value }) {
+                return optionLabel(d, option)
+            }
+        case .integer(_, _, _, let unit):
+            return "\(value) \(unit)"
+        default: break
+        }
+        return value
+    }
+
     func settingTitle(_ d: SettingDescriptor) -> String {
+        switch d.id {
+        case "app-profiles": return t("Cấu hình sẵn cho từng game", "Built-in game profiles")
+        case "game-priority": return t("Ưu tiên game đang chơi", "Prioritize the active game")
+        case "game-lower-bg": return t("Giảm ưu tiên ứng dụng nền", "Limit background GPU priority")
+        default: break
+        }
         guard isVI else { return catalog(d.title) }
         switch d.id {
         case "hdr": return "Xuất hình HDR10"
@@ -144,8 +155,6 @@ struct L10n: Sendable {
         case "nvk-zcull": return "Loại bỏ chiều sâu phần cứng ZCULL"
         case "nvk-depth-compr": return "Nén Depth / Stencil trên VRAM"
         case "nvk-transfer-queue": return "Hàng đợi Copy Engine bất đồng bộ"
-        case "game-priority": return "Ưu tiên lịch GPU cho game nền trước"
-        case "game-lower-bg": return "Hạ ưu tiên GPU các app chạy nền (Game Mode)"
         case "dlss": return "NVIDIA DLSS Super Resolution (MetalFX)"
         case "dlss-preset": return "Mô hình DLSS (Transformer / CNN)"
         case "dlss-rr": return "DLSS Ray Reconstruction"
@@ -173,7 +182,6 @@ struct L10n: Sendable {
         case "queue-depth": return "Chế độ độ trễ thấp (Hàng đợi GPU)"
         case "shader-cache-mb": return "Giới hạn dung lượng Shader Cache"
         case "fps-limit": return "Giới hạn khung hình (FPS)"
-        case "app-profiles": return "Profile tối ưu tích hợp sẵn theo game"
         case "angle-metal": return "Tăng tốc trình duyệt Chrome/Electron ANGLE Metal"
         case "metal4": return "Lớp API Metal 4 trên macOS 26 Tahoe"
         case "gpu-accounting": return "Báo % GPU lên Activity Monitor"
@@ -196,6 +204,15 @@ struct L10n: Sendable {
     }
 
     func settingSubtitle(_ d: SettingDescriptor) -> String {
+        switch d.id {
+        case "app-profiles": return t("Dùng thiết lập tương thích đi kèm driver cho các game được hỗ trợ.",
+                                      "Use the driver's compatibility settings for supported games.")
+        case "game-priority": return t("Cho game dùng GPU trước các ứng dụng khác. Mặc định bật khi đã cài Game Mode.",
+                                       "Give the game first access to the GPU. Auto enables this with Game Mode.")
+        case "game-lower-bg": return t("Ứng dụng nền có thể chạy chậm hơn khi bạn chơi toàn màn hình.",
+                                       "Background apps may run slower while you play in full screen.")
+        default: break
+        }
         guard isVI else { return catalog(d.subtitle) }
         switch d.id {
         case "hdr": return "Bật tín hiệu HDR10 cho màn hình hỗ trợ PQ trong EDID."
@@ -219,8 +236,6 @@ struct L10n: Sendable {
         case "nvk-zcull": return "Dùng khối ZCULL loại bỏ sớm pixel bị che khuất từ thông số NVRM."
         case "nvk-depth-compr": return "Bật nén không mất dữ liệu cho depth/stencil (D32F, D24S8, D16, S8) trong NVK."
         case "nvk-transfer-queue": return "Mở hàng đợi DMA Copy Engine riêng để tải texture/buffer song song với đồ họa."
-        case "game-priority": return "Nâng mức ưu tiên lịch GPU cho game; tắt (0) để ép tắt ngay cả khi máy có cài NullMoth Game Mode."
-        case "game-lower-bg": return "Hạ mức ưu tiên GPU của các ứng dụng Metal chạy nền khi có game toàn màn hình; đặt Tắt (0) để vô hiệu hóa."
         case "dlss": return "Chuyển MetalFX Temporal Upscaling sang NVIDIA DLSS khi đã cài thư viện NGX."
         case "dlss-preset": return "Ghim cố định phiên bản mô hình DLSS (Preset K / J dùng mô hình Transformer mới nhất)."
         case "dlss-rr": return "Bật khử nhiễu AI cho cảnh dò tia Ray Tracing khi game và NGX hỗ trợ."
@@ -248,7 +263,6 @@ struct L10n: Sendable {
         case "queue-depth": return "Số lệnh GPU tối đa được xếp hàng trước (thấp hơn giảm input lag, mặc định 16)."
         case "shader-cache-mb": return "Tự dọn bộ nhớ đệm SPIR-V / AIR khi vượt ngưỡng này (0 = không tự cắt)."
         case "fps-limit": return "Giới hạn FPS chung hoặc riêng từng app (10–1000; 0 = không giới hạn)."
-        case "app-profiles": return "Bật bộ tinh chỉnh tương thích sẵn theo từng game phổ biến."
         case "angle-metal": return "Cho phép Chrome, Edge, Discord, Electron dùng ANGLE Metal phần cứng; tắt (0) khi cần khoanh vùng lỗi trình duyệt."
         case "metal4": return "Bật hỗ trợ Metal 4 family & command queue trên macOS 26; tắt (0) nếu có app bị lỗi riêng với Metal 4."
         case "gpu-accounting": return "Hiển thị mức dùng GPU % theo từng app trong Activity Monitor (tốn nhẹ CPU)."

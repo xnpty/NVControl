@@ -22,6 +22,14 @@ struct MainWindowView: View {
         }
     }
 
+    private var driverLabel: String {
+        guard let driver = viewModel.driver else { return l.t("Đang tìm driver…", "Detecting driver…") }
+        guard driver.metalInstalled else { return l.t("Không tìm thấy driver NVMTL", "NVMTL driver not found") }
+        guard driver.conf != nil else { return l.t("Không đọc được cấu hình", "Configuration unavailable") }
+        if let version = driver.version { return "NVMTL v\(version)" }
+        return l.t("Đã cài NVMTL", "NVMTL installed")
+    }
+
     // MARK: - Minimal Studio Sidebar
 
     private var sidebar: some View {
@@ -37,9 +45,10 @@ struct MainWindowView: View {
                     Text("NVControl")
                         .font(.system(size: 14.5, weight: .semibold, design: .rounded))
                         .foregroundStyle(NVTheme.textPrimary)
-                    Text(l.t("Điều khiển GPU", "GPU Control"))
-                        .font(.system(size: 10.5))
-                        .foregroundStyle(NVTheme.textTertiary)
+                    Text(driverLabel)
+                        .font(.system(size: 11))
+                        .foregroundStyle(NVTheme.textSecondary)
+                        .fixedSize(horizontal: false, vertical: true)
                 }
                 Spacer()
             }
@@ -58,7 +67,7 @@ struct MainWindowView: View {
 
             SidebarLiveGpuSummary(viewModel: viewModel)
 
-            // Bottom utility bar: Language VI/EN/BN + Menu Bar toggle
+            // Bottom utility bar: Language + Menu Bar toggle
             HStack(spacing: 8) {
                 HStack(spacing: 2) {
                     ForEach(AppLanguage.allCases) { lang in
@@ -71,7 +80,7 @@ struct MainWindowView: View {
                             Text(lang.shortLabel)
                                 .font(.system(size: 10.5, weight: active ? .semibold : .regular))
                                 .foregroundStyle(active ? NVTheme.textPrimary : NVTheme.textSecondary)
-                                .padding(.horizontal, 8)
+                                .padding(.horizontal, 6)
                                 .padding(.vertical, 4)
                                 .background(
                                     RoundedRectangle(cornerRadius: 5, style: .continuous)
@@ -79,6 +88,8 @@ struct MainWindowView: View {
                                 )
                         }
                         .buttonStyle(.plain)
+                        .accessibilityLabel(lang.displayName)
+                        .accessibilityAddTraits(active ? .isSelected : [])
                         .help(lang.displayName)
                     }
                 }
@@ -152,7 +163,7 @@ struct MainWindowView: View {
                     }
                     Spacer()
                     Button {
-                        Task { await viewModel.reloadConfigAndSystem() }
+                        Task { await viewModel.reloadConfigAndSystem(keepEdits: true) }
                     } label: {
                         HStack(spacing: 5) {
                             Image(systemName: "arrow.clockwise")
@@ -168,6 +179,7 @@ struct MainWindowView: View {
                     }
                     .buttonStyle(.plain)
                 }
+                .disabled(viewModel.isApplying)
                 .padding(.top, 20)
                 .padding(.horizontal, 24)
                 .padding(.bottom, 14)
@@ -413,14 +425,16 @@ struct ReviewApplySheet: View {
                             }
                             Spacer()
                             HStack(spacing: 6) {
-                                Text(change.oldValue ?? l.t("mặc định", "default"))
+                                Text(l.reviewValue(change.oldValue, for: change.descriptor))
+                                    .help(change.oldValue ?? l.t("Mặc định", "default"))
                                     .font(.system(size: 11, design: .monospaced))
                                     .foregroundStyle(NVTheme.textTertiary)
                                     .strikethrough()
                                 Image(systemName: "arrow.right")
                                     .font(.system(size: 9))
                                     .foregroundStyle(NVTheme.textTertiary)
-                                Text(change.newValue ?? l.t("mặc định", "default"))
+                                Text(l.reviewValue(change.newValue, for: change.descriptor))
+                                    .help(change.newValue ?? l.t("Mặc định", "default"))
                                     .font(.system(size: 11.5, weight: .semibold, design: .monospaced))
                                     .foregroundStyle(NVTheme.textPrimary)
                             }
@@ -472,7 +486,7 @@ struct ReviewApplySheet: View {
             }
         }
         .padding(20)
-        .frame(width: 570)
+        .frame(width: 660)
         .background(NVTheme.canvasBg)
         .preferredColorScheme(.dark)
     }

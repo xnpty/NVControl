@@ -329,6 +329,13 @@ public enum SystemAccess {
         if res.exitCode != 0 {
             throw SystemCommandError.executionFailed(res.stderr.isEmpty ? "launchctl batch update failed" : res.stderr)
         }
+        let actual = await readLiveZinkControls().envLines
+        for (key, value) in updates {
+            let line = actual.first { $0.hasPrefix(key + "=") }
+            guard line == value.map({ key + "=" + $0 }) else {
+                throw SystemCommandError.executionFailed("Could not verify \(key)")
+            }
+        }
     }
 
     public static func resetAllLiveZinkEnv() async throws {
@@ -402,8 +409,14 @@ public enum SystemAccess {
         return (total, bars.flatMap(parseBar1SizeMB(fromNvrmBars:)))
     }
 
+    static let versionPath = "/Library/NullMoth/driver-version"
+
     public static func readDriverVersion() -> String? {
-        guard let raw = try? String(contentsOfFile: "/Library/NullMoth/driver-version", encoding: .utf8) else {
+        readDriverVersion(at: versionPath)
+    }
+
+    static func readDriverVersion(at path: String) -> String? {
+        guard let raw = try? String(contentsOfFile: path, encoding: .utf8) else {
             return nil
         }
         let trimmed = raw.trimmingCharacters(in: .whitespacesAndNewlines)
@@ -425,7 +438,11 @@ public enum SystemAccess {
         guard allowedLiveSysctls.contains(name), (value == 0 || value == 1) else {
             throw SystemCommandError.executionFailed("Refused invalid live sysctl \(name)=\(value)")
         }
+        guard readSysctlInt32(name) != nil else { throw SystemCommandError.executionFailed("Unavailable: \(name)") }
         try await runPrivilegedShell("/usr/sbin/sysctl -w \(shellSingleQuote("\(name)=\(value)"))")
+        guard readSysctlInt32(name) == value else {
+            throw SystemCommandError.executionFailed("Could not verify \(name)=\(value)")
+        }
     }
 
     // MARK: - GPU Metal Hardware Discovery
@@ -468,14 +485,14 @@ public enum SystemAccess {
     public static func readGpuHardwareInfo() -> GpuHardwareInfo {
         var info = GpuHardwareInfo()
         let devices = MTLCopyAllDevices()
-        let chosen = devices.first(where: { $0.name.localizedCaseInsensitiveContains("nvidia") || $0.name.localizedCaseInsensitiveContains("rtx") || $0.name.localizedCaseInsensitiveContains("gtx") })
-            ?? devices.first(where: { !$0.isLowPower })
+        let nvidia = devices.first(where: { $0.name.localizedCaseInsensitiveContains("nvidia") || $0.name.localizedCaseInsensitiveContains("rtx") || $0.name.localizedCaseInsensitiveContains("gtx") })
+        let chosen = nvidia ?? devices.first(where: { !$0.isLowPower })
             ?? MTLCreateSystemDefaultDevice()
 
         if let dev = chosen {
             info.name = dev.name
             info.architecture = GpuArchitecture.detect(from: dev.name)
-            info.hasTensorCores = GpuArchitecture.detectHasTensorCores(from: dev.name)
+            info.hasTensorCores = nvidia != nil && GpuArchitecture.detectHasTensorCores(from: dev.name)
             info.recommendedVramMB = Int(dev.recommendedMaxWorkingSetSize / (1024 * 1024))
             let memory = readGpuMemory(registryID: dev.registryID)
             info.bar1SizeMB = memory.bar1MB
@@ -612,8 +629,12 @@ public enum SystemAccess {
     }
 
     public static func readBootArgs() async -> String {
+        await readBootArgsIfAvailable() ?? ""
+    }
+
+    static func readBootArgsIfAvailable() async -> String? {
         let res = await runProcess(executable: "/usr/sbin/nvram", arguments: ["boot-args"], timeoutSeconds: 3.0)
-        guard res.exitCode == 0, let tab = res.stdout.firstIndex(of: "\t") else { return "" }
+        guard res.exitCode == 0, let tab = res.stdout.firstIndex(of: "\t") else { return nil }
         return String(res.stdout[res.stdout.index(after: tab)...]).trimmingCharacters(in: .whitespacesAndNewlines)
     }
 

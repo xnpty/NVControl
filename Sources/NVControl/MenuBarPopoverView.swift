@@ -116,6 +116,7 @@ struct MenuBarPopoverView: View {
                                 )
                         }
                         .buttonStyle(.plain)
+                        .disabled(!viewModel.canSelect(preset))
                     }
                 }
             }

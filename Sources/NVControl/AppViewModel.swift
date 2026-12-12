@@ -205,6 +205,9 @@ final class AppViewModel {
     var history: [TelemetrySample] = []
 
     // Config state
+    private(set) var driver: DriverSettings?
+    private var reloadID = 0
+    private var isReloading = false
     var rawConfText: String = ""
     var rawBootArgs: String = ""
     var savedValues: [String: String] = [:]
@@ -230,12 +233,7 @@ final class AppViewModel {
     var onMenuBarUpdate: ((String) -> Void)?
 
     init() {
-        if let saved = UserDefaults.standard.string(forKey: Self.langKey),
-           let parsed = AppLanguage(rawValue: saved) {
-            self.language = parsed
-        } else {
-            self.language = .vi
-        }
+        self.language = AppLanguage.resolve(UserDefaults.standard.string(forKey: Self.langKey))
 
         if let savedMenu = UserDefaults.standard.string(forKey: Self.menuModeKey),
            let parsedMenu = MenuBarDisplayMode(rawValue: savedMenu) {
@@ -271,6 +269,16 @@ final class AppViewModel {
     var shouldPollTelemetry: Bool {
         if isActivelyDisplayed { return true }
         return menuBarMode != .iconOnly && pollMode != .onDemand
+    }
+
+    func canEdit(_ id: String) -> Bool {
+        driver?.supportedIDs.contains(id) == true && !isApplying && !isTogglingGameMode && !isInstallingS3Kexts
+    }
+
+    func canSelect(_ preset: PerformancePreset) -> Bool {
+        preset.values.allSatisfy { id, value in
+            canEdit(id) || (value == nil && savedValues[id] == nil)
+        } && driver?.conf != nil && preset.values.keys.contains(where: canEdit)
     }
 
     var presets: [PerformancePreset] {
@@ -458,6 +466,10 @@ final class AppViewModel {
                 let (k, iokit) = await Task.detached(priority: .utility) {
                     (SystemAccess.readKernelTelemetry(), SystemAccess.readIOKitGpuTelemetry())
                 }.value
+                if self.isMainWindowVisible && self.selectedTab == .performance {
+                    let controls = SystemAccess.readLiveKernelControls()
+                    if controls != self.liveControls { self.liveControls = controls }
+                }
                 if self.kernel != k {
                     self.kernel = k
                 }
@@ -471,6 +483,11 @@ final class AppViewModel {
                 }
                 if self.isMainWindowVisible {
                     self.appendHistorySample()
+                    if let driver = self.driver, await Task.detached(priority: .utility, operation: {
+                        driver.installationChanged()
+                    }).value {
+                        await self.refreshInstalledDriver()
+                    }
                 }
                 self.pushMenuBarUpdateIfNeeded()
                 let interval = self.isActivelyDisplayed
@@ -595,6 +612,7 @@ final class AppViewModel {
     }
 
     func setLiveZinkEnv(key: String, value: String?) async {
+        guard driver?.zinkKeys.contains(key) == true else { return }
         do {
             try await SystemAccess.setLiveZinkEnv(key: key, value: value)
             liveZink = await SystemAccess.readLiveZinkControls()
@@ -755,7 +773,7 @@ final class AppViewModel {
     }
 
     func installMatchingS3Kexts() async {
-        guard !isInstallingS3Kexts else { return }
+        guard !isInstallingS3Kexts, driver?.bootArgs != nil, !hasPendingChanges else { return }
         s3InstallTask?.cancel()
         s3InstallErrorDetail = nil
         isInstallingS3Kexts = true
@@ -889,12 +907,23 @@ final class AppViewModel {
     }
 
     func setNullMothGameModeEnabled(_ enabled: Bool) async {
-        guard !isTogglingGameMode else { return }
+        guard canEdit("game-priority"), canEdit("game-lower-bg"), !hasPendingChanges else { return }
         isTogglingGameMode = true
         defer { isTogglingGameMode = false }
         do {
+            guard (try? String(contentsOfFile: DriverCatalog.confPath, encoding: .utf8)) == rawConfText else {
+                await reloadConfigAndSystem()
+                showToast(l10n.configChanged, isError: true)
+                return
+            }
             try await SystemAccess.setNullMothGameModeEnabled(enabled, currentConfText: rawConfText)
             await reloadConfigAndSystem()
+            let expected: String? = enabled ? nil : "0"
+            guard driver?.conf != nil, gameModeStatus.daemonLoaded == enabled, (enabled || !gameModeStatus.indicatorLoaded),
+                  savedValues["game-priority"] == expected, savedValues["game-lower-bg"] == expected else {
+                showToast(l10n.notVerified, isError: true)
+                return
+            }
             showToast(
                 enabled
                     ? l10n.t("Đã bật lại NullMoth Game Mode (daemon + indicator) và khôi phục mặc định GPU priority trong nvrm610.conf.",
@@ -907,16 +936,33 @@ final class AppViewModel {
             gameModeStatus = await SystemAccess.readNullMothGameModeStatus()
             showToast(l10n.t("Đã hủy thay đổi NullMoth Game Mode.", "Cancelled NullMoth Game Mode change."), isError: false)
         } catch {
-            gameModeStatus = await SystemAccess.readNullMothGameModeStatus()
+            await reloadConfigAndSystem(keepEdits: true)
             showToast(error.localizedDescription, isError: true)
         }
     }
 
-    func reloadConfigAndSystem() async {
+    func refreshInstalledDriver() async {
+        guard driver != nil, !isReloading, !isApplying, !isTogglingGameMode, !isInstallingS3Kexts,
+              !showReviewSheet else { return }
+        await reloadConfigAndSystem(keepEdits: true)
+    }
+
+    func reloadConfigAndSystem(keepEdits: Bool = false) async {
+        reloadID += 1
+        let request = reloadID
+        isReloading = true
+        defer { if request == reloadID { isReloading = false } }
+        if driver != nil {
+            gpuInfo = SystemAccess.readGpuHardwareInfo()
+            let path = SystemAccess.locateSmiBinary()
+            if smiPath != path {
+                smiPath = path
+                updatePollingActivity()
+            }
+        }
         // Defer heavy System-tab binary SHA-256 hashing, backup scanning, and shader cache traversal
         // until the user actually visits the Performance or System tabs.
-        async let confTask: String = Task.detached(priority: .utility) { SystemAccess.readConfText() }.value
-        async let bootTask = SystemAccess.readBootArgs()
+        async let settingsTask = DriverSettings.read(gpu: gpuInfo)
         async let kextsTask = SystemAccess.readLoadedKexts()
         async let zinkTask = SystemAccess.readLiveZinkControls()
         async let gameModeTask = SystemAccess.readNullMothGameModeStatus()
@@ -925,14 +971,23 @@ final class AppViewModel {
             SystemAccess.readZinkDriverDefaults()
         }.value
 
-        let (confText, bootArgs, kexts, zinkState, gmState, s3State, zDefaults) = await (confTask, bootTask, kextsTask, zinkTask, gameModeTask, s3Task, zinkDefaultsTask)
+        let (snapshot, kexts, zinkState, gmState, s3State, zDefaults) = await (settingsTask, kextsTask, zinkTask, gameModeTask, s3Task, zinkDefaultsTask)
 
-        rawConfText = confText
-        rawBootArgs = bootArgs
-        savedValues = ConfigEngine.readAllValues(confText: rawConfText, bootArgs: rawBootArgs)
+        guard request == reloadID else { return }
+        let edits = keepEdits ? pendingChanges : []
+        driver = snapshot
+        rawConfText = snapshot.conf ?? ""
+        rawBootArgs = snapshot.bootArgs ?? ""
+        savedValues = snapshot.overrides
         draftValues = [:]
         for desc in DriverCatalog.all {
             draftValues.updateValue(savedValues[desc.id], forKey: desc.id)
+        }
+        if edits.contains(where: { !snapshot.supportedIDs.contains($0.id) }) {
+            showToast(l10n.configChanged, isError: true)
+        }
+        for edit in edits where snapshot.supportedIDs.contains(edit.id) {
+            draftValues.updateValue(edit.newValue, forKey: edit.id)
         }
         rebuildPlanCache()
 
@@ -1021,7 +1076,14 @@ final class AppViewModel {
         return savedValues[id]
     }
 
+    func configuredDraft(for id: String) -> String? {
+        let draft = value(for: id)
+        if draft == savedValues[id] { return driver?.configured[id] }
+        return draft ?? driver?.inherited[id]
+    }
+
     func setValue(_ newValue: String?, for id: String) {
+        guard canEdit(id) else { return }
         draftValues.updateValue(newValue, forKey: id)
         rebuildPlanCache()
     }
@@ -1035,6 +1097,7 @@ final class AppViewModel {
     }
 
     func applyPreset(_ preset: PerformancePreset) {
+        guard canSelect(preset) else { return }
         let pname = l10n.presetName(preset)
         if preset.id != "safe-stock", matchesPreset(preset) {
             // Clicking an already-active preset toggles it OFF cleanly back to default overrides.
@@ -1061,8 +1124,9 @@ final class AppViewModel {
     }
 
     func matchesPreset(_ preset: PerformancePreset) -> Bool {
+        guard driver?.conf != nil, preset.values.keys.contains(where: { driver?.supportedIDs.contains($0) == true }) else { return false }
         for (id, expected) in preset.values {
-            if value(for: id) != expected {
+            if value(for: id) != expected || (expected != nil && configuredDraft(for: id) != expected) {
                 return false
             }
         }
@@ -1072,6 +1136,7 @@ final class AppViewModel {
     // MARK: - Privileged Operations
 
     func commitPendingChanges() async {
+        guard let driver, !isApplying, !isInstallingS3Kexts, !isTogglingGameMode else { return }
         do {
             let plan = try ConfigEngine.buildPlan(
                 desiredValues: draftValues,
@@ -1084,9 +1149,20 @@ final class AppViewModel {
             }
             isApplying = true
             defer { isApplying = false }
+            let fresh = await DriverSettings.read(gpu: gpuInfo)
+            guard driver.stillMatches(fresh, for: plan) else {
+                showReviewSheet = false
+                await reloadConfigAndSystem(keepEdits: true)
+                showToast(l10n.configChanged, isError: true)
+                return
+            }
             try await SystemAccess.applyPlan(plan)
             showReviewSheet = false
             await reloadConfigAndSystem()
+            guard self.driver?.verifies(plan) == true else {
+                showToast(l10n.notVerified, isError: true)
+                return
+            }
             if plan.needsReboot {
                 showToast(
                     l10n.t("Đã lưu! Hãy khởi động lại macOS để áp dụng boot-args mới.", "Saved! Reboot macOS to activate updated boot-args."),
@@ -1106,6 +1182,8 @@ final class AppViewModel {
         } catch let err as SystemCommandError where err == .cancelledByUser {
             showToast(l10n.t("Đã hủy xác thực — chưa ghi thay đổi nào.", "Authorization cancelled — no changes written."), isError: false)
         } catch {
+            showReviewSheet = false
+            await reloadConfigAndSystem(keepEdits: true)
             showToast(error.localizedDescription, isError: true)
         }
     }
@@ -1171,6 +1249,11 @@ final class AppViewModel {
         do {
             let data = try Data(contentsOf: url)
             let imported = try ConfigEngine.importProfileJSON(data)
+            let plan = try ConfigEngine.buildPlan(desiredValues: imported, currentConfText: rawConfText, currentBootArgs: rawBootArgs)
+            guard driver?.permits(plan) == true else {
+                showToast(l10n.unavailable, isError: true)
+                return
+            }
             draftValues = imported
             rebuildPlanCache()
             showToast(

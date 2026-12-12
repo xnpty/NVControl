@@ -178,7 +178,7 @@ final class GPUDemoWindowController: NSObject, NSWindowDelegate {
     private var stressButton: NSButton?
     private var timer: Timer?
 
-    private var l10n = L10n(lang: .vi)
+    private var l10n = L10n(lang: .en)
     private var mode: GPUDemoMode = .dlssSplit
     private var rtEffectsEnabled: Bool = true
     private var manualSplit: Bool = false

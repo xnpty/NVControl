@@ -24,7 +24,7 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSWindowDelegate, NSMe
     private var statusMenu: NSMenu?
     private var agentPollTask: Task<Void, Never>?
     private var agentSmiPath: String?
-    private var agentLanguage: AppLanguage = .vi
+    private var agentLanguage: AppLanguage = .en
     private var agentMenuBarMode: MenuBarDisplayMode = .tempAndUtil
     private var agentPollMode: TelemetryPollMode = .balanced
     private var agentSmi = SmiSnapshot()
@@ -62,7 +62,7 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSWindowDelegate, NSMe
             let langIdx = CommandLine.arguments.firstIndex(of: "--lang")
             let langCode = langIdx.flatMap { CommandLine.arguments.indices.contains($0 + 1) ? CommandLine.arguments[$0 + 1] : nil }
             Task { @MainActor in
-                await self.runHeadlessUICapture(outputDir: outDir, language: langCode.flatMap(AppLanguage.init(rawValue:)) ?? .en)
+                await self.runHeadlessUICapture(outputDir: outDir, language: AppLanguage.resolve(langCode))
                 exit(0)
             }
             return
@@ -82,7 +82,7 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSWindowDelegate, NSMe
             }
             let langIdx = CommandLine.arguments.firstIndex(of: "--lang")
             let langCode = langIdx.flatMap { CommandLine.arguments.indices.contains($0 + 1) ? CommandLine.arguments[$0 + 1] : nil }
-            let language = langCode.flatMap(AppLanguage.init(rawValue:)) ?? .vi
+            let language = AppLanguage.resolve(langCode)
             let controller = GPUDemoWindowController()
             standaloneDemo = controller
 
@@ -242,7 +242,7 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSWindowDelegate, NSMe
         let appItem = NSMenuItem()
         let appMenu = NSMenu()
         let savedLanguage = UserDefaults.standard.string(forKey: "NVControl.language")
-        let l10n = L10n(lang: savedLanguage.flatMap(AppLanguage.init(rawValue:)) ?? .vi)
+        let l10n = L10n(lang: AppLanguage.resolve(savedLanguage))
         let closeTitle = l10n.t("Đóng cửa sổ (Thu gọn Menu Bar)", "Close Window")
         let quitTitle = l10n.t("Thoát hoàn toàn NVControl", "Quit NVControl Completely")
 
@@ -290,6 +290,9 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSWindowDelegate, NSMe
 
     func windowDidBecomeKey(_ notification: Notification) {
         viewModel.isMainWindowVisible = true
+        if isUIWindowProcess {
+            Task { await viewModel.refreshInstalledDriver() }
+        }
     }
 
     func windowDidChangeOcclusionState(_ notification: Notification) {
@@ -301,11 +304,7 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSWindowDelegate, NSMe
 
     private func loadAgentPrefs() {
         let ud = UserDefaults.standard
-        if let rawLang = ud.string(forKey: "NVControl.language"), let parsed = AppLanguage(rawValue: rawLang) {
-            agentLanguage = parsed
-        } else {
-            agentLanguage = .vi
-        }
+        agentLanguage = AppLanguage.resolve(ud.string(forKey: "NVControl.language"))
         if let rawMenu = ud.string(forKey: "NVControl.menuBarMode"), let parsed = MenuBarDisplayMode(rawValue: rawMenu) {
             agentMenuBarMode = parsed
         } else {

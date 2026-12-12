@@ -13,11 +13,11 @@ struct ProgramsView: View {
     private var l: L10n { viewModel.l10n }
 
     private var parsedFps: (globalLimit: Int, appRules: [FpsRule]) {
-        ConfigEngine.parseFpsRules(viewModel.value(for: "fps-limit"))
+        ConfigEngine.parseFpsRules(viewModel.configuredDraft(for: "fps-limit"))
     }
 
     private var parsedCards: (globalCard: Int?, appRules: [CardRule]) {
-        ConfigEngine.parseCardRules(viewModel.value(for: "card"))
+        ConfigEngine.parseCardRules(viewModel.configuredDraft(for: "card"))
     }
 
     private var sandboxNvdecList: [String] {
@@ -34,10 +34,10 @@ struct ProgramsView: View {
     var body: some View {
         ScrollView {
             LazyVStack(alignment: .leading, spacing: 18) {
-                fpsSection
-                nvdecSection
+                fpsSection.disabled(!viewModel.canEdit("fps-limit"))
+                nvdecSection.disabled(!viewModel.canEdit("sandbox-nvdec"))
                 videoCodecSection
-                multiGpuSection
+                multiGpuSection.disabled(!viewModel.canEdit("card"))
             }
             .padding(.horizontal, 24)
             .padding(.top, 18)
@@ -61,7 +61,7 @@ struct ProgramsView: View {
                     }
                     Spacer()
                     HStack(spacing: 3) {
-                        ForEach([0, 60, 120, 144, 240], id: \.self) { cap in
+                        ForEach(Array(Set([0, 60, 120, 144, 240, parsedFps.globalLimit])).sorted(), id: \.self) { cap in
                             let active = parsedFps.globalLimit == cap
                             Button {
                                 let encoded = ConfigEngine.encodeFpsRules(globalLimit: cap, appRules: parsedFps.appRules)

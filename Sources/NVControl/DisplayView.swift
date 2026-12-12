@@ -299,6 +299,19 @@ struct ProSettingRow: View {
                 Text(l.settingSubtitle(descriptor))
                     .font(.system(size: 11.5))
                     .foregroundStyle(NVTheme.textSecondary)
+                if let driver = viewModel.driver {
+                    let saved = driver.configured[descriptor.id]
+                    let pending = currentValue != viewModel.savedValues[descriptor.id]
+                    if pending || (saved != nil && (currentValue != saved || !driver.supportedIDs.contains(descriptor.id))) {
+                        let previous = l.reviewValue(saved, for: descriptor)
+                        let next = l.reviewValue(viewModel.configuredDraft(for: descriptor.id), for: descriptor)
+                        Text(pending
+                             ? l.t("Đã lưu \(previous) · Chưa lưu \(next)", "Saved \(previous) · Unsaved \(next)")
+                             : l.t("Trong cấu hình driver · \(previous)", "Driver configuration · \(previous)"))
+                            .font(.caption)
+                            .foregroundStyle(pending ? NVTheme.warning : NVTheme.textSecondary)
+                    }
+                }
                 if let note = l.settingArchNote(descriptor) {
                     Text(note)
                         .font(.system(size: 10.5))
@@ -309,7 +322,17 @@ struct ProSettingRow: View {
 
             Spacer(minLength: 16)
 
-            controlView
+            if viewModel.driver == nil {
+                ProgressView().controlSize(.small)
+            } else if viewModel.driver?.supportedIDs.contains(descriptor.id) != true {
+                Text(l.unavailable)
+                    .font(.caption)
+                    .foregroundStyle(NVTheme.textSecondary)
+            } else {
+                controlView
+                    .disabled(!viewModel.canEdit(descriptor.id))
+                    .accessibilityLabel(l.settingTitle(descriptor))
+            }
         }
         .padding(.horizontal, 16)
         .padding(.vertical, 12)
@@ -404,10 +427,15 @@ struct ProSettingRow: View {
                     .buttonStyle(.plain)
                     .help(l.t("Về mặc định", "Reset to default"))
                 } else {
-                    Text(l.defaultDesc(descriptor))
+                    Text(viewModel.driver?.inherited[descriptor.id].map { l.reviewValue($0, for: descriptor) } ?? l.defaultDesc(descriptor))
                         .font(.system(size: 11.5))
                         .foregroundStyle(NVTheme.textTertiary)
                     Button {
+                        if let inherited = viewModel.driver?.inherited[descriptor.id],
+                           let number = Int(inherited), (minVal...maxVal).contains(number) {
+                            viewModel.setValue(inherited, for: descriptor.id)
+                            return
+                        }
                         let initial: Int
                         switch descriptor.id {
                         case "shared-vram-budget": initial = 512
