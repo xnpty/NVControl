@@ -363,6 +363,45 @@ public enum SystemAccess {
         return parseBar1SizeMB(fromNvrmBars: str)
     }
 
+    static func totalVramMB(totalMB: NSNumber?, totalBytes: NSNumber?, statisticsBytes: NSNumber?) -> Int? {
+        if let totalMB, totalMB.intValue > 0 { return totalMB.intValue }
+        for bytes in [totalBytes, statisticsBytes].compactMap({ $0 }) {
+            let mb = bytes.int64Value / (1024 * 1024)
+            if mb > 0 { return Int(mb) }
+        }
+        return nil
+    }
+
+    /// NVAccel and NVRM are sibling services on the same PCI device. Tie both
+    /// readings to Metal's registry ID even when service enumeration order differs.
+    static func readGpuMemory(registryID: UInt64) -> (totalMB: Int?, bar1MB: Int?) {
+        guard registryID != 0, let matching = IORegistryEntryIDMatching(registryID) else { return (nil, nil) }
+        let accelerator = IOServiceGetMatchingService(kIOMainPortDefault, matching)
+        guard accelerator != IO_OBJECT_NULL else { return (nil, nil) }
+        defer { IOObjectRelease(accelerator) }
+        guard IOObjectConformsTo(accelerator, "NVAccel") != 0 ||
+              IOObjectConformsTo(accelerator, "NVRM") != 0 else { return (nil, nil) }
+
+        var pci: io_registry_entry_t = 0
+        guard IORegistryEntryGetParentEntry(accelerator, kIOServicePlane, &pci) == KERN_SUCCESS else {
+            return (nil, nil)
+        }
+        defer { IOObjectRelease(pci) }
+        guard IOObjectConformsTo(pci, "IOPCIDevice") != 0 else { return (nil, nil) }
+
+        func property(_ key: String) -> Any? {
+            IORegistryEntrySearchCFProperty(pci, kIOServicePlane, key as CFString, kCFAllocatorDefault,
+                                            IOOptionBits(kIORegistryIterateRecursively))
+        }
+        let stats = IORegistryEntryCreateCFProperty(accelerator, "PerformanceStatistics" as CFString,
+                                                    kCFAllocatorDefault, 0)?.takeRetainedValue() as? [String: Any]
+        let total = totalVramMB(totalMB: property("VRAM,totalMB") as? NSNumber,
+                                totalBytes: property("VRAM,totalsize") as? NSNumber,
+                                statisticsBytes: stats?["vramTotalBytes"] as? NSNumber)
+        let bars = property("nvrm-bars") as? String
+        return (total, bars.flatMap(parseBar1SizeMB(fromNvrmBars:)))
+    }
+
     public static func readDriverVersion() -> String? {
         guard let raw = try? String(contentsOfFile: "/Library/NullMoth/driver-version", encoding: .utf8) else {
             return nil
@@ -438,7 +477,9 @@ public enum SystemAccess {
             info.architecture = GpuArchitecture.detect(from: dev.name)
             info.hasTensorCores = GpuArchitecture.detectHasTensorCores(from: dev.name)
             info.recommendedVramMB = Int(dev.recommendedMaxWorkingSetSize / (1024 * 1024))
-            info.bar1SizeMB = readBar1SizeMB()
+            let memory = readGpuMemory(registryID: dev.registryID)
+            info.bar1SizeMB = memory.bar1MB
+            info.totalVramMB = memory.totalMB ?? 0
             info.hasUnifiedMemory = dev.hasUnifiedMemory
             info.metalDetected = true
             info.supportsRaytracing = dev.supportsRaytracing
@@ -1190,8 +1231,9 @@ public enum SystemAccess {
             String(format: "Host RAM: %.1f GiB", hostRAMGiB),
             "GPU: \(gpu.name) [\(gpu.architecture.rawValue)]",
             "Driver Package Version: \(readDriverVersion() ?? "unknown")",
+            "VRAM: \(gpu.totalVramMB > 0 ? "\(gpu.totalVramMB) MB" : "unknown")",
             "Metal Working Set: \(gpu.recommendedVramMB) MB (detected=\(gpu.metalDetected), tensorCores=\(gpu.hasTensorCores))",
-            "BAR1 Aperture: \(gpu.bar1SizeMB.map { "\($0) MB (\($0 < gpu.recommendedVramMB ? "Small-BAR" : "Full-BAR"))" } ?? "unknown")",
+            "BAR1 Aperture: \(gpu.bar1SizeMB.map { "\($0) MB (\(gpu.isSmallBar ? "Small-BAR" : "Full-BAR"))" } ?? "unknown")",
             ""
         ]
 

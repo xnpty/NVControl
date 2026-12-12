@@ -394,7 +394,7 @@ struct DashboardView: View {
                         .font(.system(size: 12.5, weight: .semibold))
                         .foregroundStyle(NVTheme.textPrimary)
 
-                    let vramCap = max(viewModel.kernel.vramBudgetMiB, Double(max(viewModel.gpuInfo.recommendedVramMB, 1024)))
+                    let vramCap = max(viewModel.kernel.vramBudgetMiB, Double(max(viewModel.gpuInfo.vramMB, 1024)))
                     CapacityMeterBar(
                         title: l.t("VRAM đã ánh xạ (NVRMFB)", "Mapped VRAM (NVRMFB)"),
                         valueLabel: String(format: "%.0f / %.0f MiB", viewModel.kernel.vramMappedMiB, vramCap),
@@ -533,7 +533,13 @@ private struct DashboardHeroSummaryLine: View {
             if let chip = viewModel.gpuInfo.chipCodename {
                 parts.append(chip)
             }
-            parts.append("\(viewModel.gpuInfo.recommendedVramMB) MB VRAM")
+            // Physical VRAM and Metal's per-app working set are different numbers: label each.
+            if viewModel.gpuInfo.totalVramMB > 0 {
+                parts.append("\(viewModel.gpuInfo.totalVramMB) MB VRAM")
+            }
+            if viewModel.gpuInfo.recommendedVramMB > 0 {
+                parts.append("Metal \(viewModel.gpuInfo.recommendedVramMB) MB")
+            }
             if let bar1 = viewModel.gpuInfo.bar1SizeMB {
                 let barLabel = bar1 >= 1024 ? "\(bar1 / 1024) GB" : "\(bar1) MB"
                 parts.append(viewModel.gpuInfo.isSmallBar ? "BAR1 \(barLabel) (Small-BAR)" : "BAR1 \(barLabel) (Full ReBAR)")
@@ -557,6 +563,8 @@ private struct DashboardHeroSummaryLine: View {
             .foregroundStyle(NVTheme.textSecondary)
             .lineLimit(1)
             .minimumScaleFactor(0.85)
+            .help(l.t("Metal = recommendedMaxWorkingSetSize: mức bộ nhớ Metal khuyến nghị cho một ứng dụng, không phải tổng VRAM",
+                      "Metal = recommendedMaxWorkingSetSize: the memory Metal recommends one app stay within, not the card's total VRAM"))
     }
 }
 

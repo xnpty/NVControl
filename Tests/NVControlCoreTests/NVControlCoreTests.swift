@@ -426,6 +426,32 @@ final class NVControlCoreTests: XCTestCase {
         XCTAssertFalse(gpu.isSmallBar)
     }
 
+    func testGpuMemoryUsesOnlySelectedDeviceAndValidSizes() {
+        let missing = SystemAccess.readGpuMemory(registryID: 0)
+        XCTAssertNil(missing.totalMB)
+        XCTAssertNil(missing.bar1MB)
+        let bytes = NSNumber(value: 12 * 1024 * 1024 * 1024)
+        XCTAssertEqual(SystemAccess.totalVramMB(totalMB: 8192, totalBytes: bytes, statisticsBytes: nil), 8192)
+        XCTAssertEqual(SystemAccess.totalVramMB(totalMB: 0, totalBytes: bytes, statisticsBytes: nil), 12288)
+        XCTAssertEqual(SystemAccess.totalVramMB(totalMB: nil, totalBytes: -1, statisticsBytes: bytes), 12288)
+        XCTAssertNil(SystemAccess.totalVramMB(totalMB: nil, totalBytes: 0, statisticsBytes: nil))
+    }
+
+    func testVramPrefersDriverTotalOverMetalWorkingSet() {
+        var gpu = GpuHardwareInfo()
+        gpu.recommendedVramMB = 5816
+        XCTAssertEqual(gpu.vramMB, 5816)
+        gpu.totalVramMB = 8192
+        XCTAssertEqual(gpu.vramMB, 8192)
+        XCTAssertEqual(gpu.recommendedVramMB, 5816)
+
+        // BAR1 larger than the working set but smaller than VRAM is still Small-BAR.
+        gpu.bar1SizeMB = 6144
+        XCTAssertTrue(gpu.isSmallBar)
+        gpu.bar1SizeMB = 8192
+        XCTAssertFalse(gpu.isSmallBar)
+    }
+
     func testBareBootArgFlagRoundTripForTuringAndSmallBar() throws {
         let base = "keepsyms=1 alcid=11 nvfb=1 nvaccel=1"
         let planOn = try ConfigEngine.buildPlan(
