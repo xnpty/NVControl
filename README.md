@@ -10,8 +10,9 @@
 </p>
 
 <p align="center">
-  · <a href="https://github.com/xnpty/NVControl/releases/download/v2.1/NVControl-v2.1-macos-x86_64.zip">ZIP</a>
-  · <a href="https://github.com/xnpty/NVControl/releases/latest">Latest release</a>
+  <a href="https://github.com/xnpty/NVControl/releases/download/v2.1/NVControl-v2.1-macos-x86_64.zip">NVControl v2.1 (ZIP)</a>
+  · <a href="https://github.com/xnpty/NVControl/releases/latest">Latest app release</a>
+  · <a href="https://github.com/HighDelay/nvidia-macos-driver-nvk/releases/latest">Latest NVK driver</a>
   · <a href="#build-from-source">Build from source</a>
 </p>
 
@@ -25,7 +26,7 @@ Monitor temperature, power and GPU load while you work. Set a frame limit for on
 
 ## Getting started
 
-You need **macOS 15 or later on Intel (x86_64)** and a compatible NVIDIA GPU. Install the NVMTL driver separately. NVControl recognizes GeForce GTX 16 and RTX 20, 30, 40 and 50 series cards, along with selected workstation GPUs. Driver support varies by model and build.
+You need **macOS 15 or later on Intel (x86_64)** and a compatible NVIDIA GPU. Install NVMTL separately using the [latest NVK driver release](https://github.com/HighDelay/nvidia-macos-driver-nvk/releases/latest). NVControl recognizes GeForce GTX 16 and RTX 20, 30, 40 and 50 series cards, along with selected workstation GPUs. Driver support varies by model and build.
 
 1. Quit any running copy of NVControl. Open the DMG and drag **NVControl.app** into **Applications**, or extract the ZIP and move the app there.
 2. Open NVControl. Check the driver status in the sidebar and the GPU name in **Overview**. Press **⌘R** to rescan after a driver change.
