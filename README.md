@@ -1,18 +1,25 @@
 <p align="center">
-  <img src="assets/app_icon.png" width="88" height="88" alt="">
+  <img src="assets/app_icon.png" alt="NVControl App Icon" width="112" height="112" />
 </p>
 
 <h1 align="center">NVControl</h1>
 
 <p align="center">
-  A native macOS control panel and menu bar monitor for NVIDIA GPUs running the NVMTL driver.<br>
-  <sub>macOS 15 or later · Intel (x86_64)</sub>
+  <strong>Native macOS Control Panel, Menu Bar GPU Monitor &amp; RTX Benchmark</strong><br/>
+  Built for NVIDIA GPUs running <a href="https://github.com/HighDelay/nvidia-macos-driver-nvk/releases/latest">nvidia-macos-driver-nvk</a> on macOS 15.0+ (x86_64)
+</p>
+
+<p align="center">
+  <a href="https://github.com/xnpty/NVControl/releases/latest"><img src="https://img.shields.io/github/v/release/xnpty/NVControl?color=76B900&amp;style=flat-square" alt="Latest Release" /></a>
+  <img src="https://img.shields.io/badge/macOS-15.0%2B%20x86__64-1A1D21?style=flat-square" alt="macOS 15+" />
+  <img src="https://img.shields.io/badge/Swift-6.0%20%C2%B7%20Metal%20%2B%20MetalFX-1A1D21?style=flat-square" alt="Swift 6 + Metal" />
+  <img src="https://img.shields.io/badge/UI-EN%20%7C%20VI%20%7C%20BN%20%7C%20RU%20%7C%20ZH-1A1D21?style=flat-square" alt="English, Vietnamese, Bangla, Russian and Simplified Chinese" />
+  <a href="LICENSE"><img src="https://img.shields.io/badge/License-MIT-1A1D21?style=flat-square" alt="MIT License" /></a>
 </p>
 
 <p align="center">
   <a href="https://github.com/xnpty/NVControl/releases/download/v2.1/NVControl-v2.1-macos-x86_64.zip">NVControl v2.1 (ZIP)</a>
   · <a href="https://github.com/xnpty/NVControl/releases/latest">Latest app release</a>
-  · <a href="https://github.com/HighDelay/nvidia-macos-driver-nvk/releases/latest">Latest NVK driver</a>
   · <a href="#build-from-source">Build from source</a>
 </p>
 
@@ -26,7 +33,7 @@ Monitor temperature, power and GPU load while you work. Set a frame limit for on
 
 ## Getting started
 
-You need **macOS 15 or later on Intel (x86_64)** and a compatible NVIDIA GPU. Install NVMTL separately using the [latest NVK driver release](https://github.com/HighDelay/nvidia-macos-driver-nvk/releases/latest). NVControl recognizes GeForce GTX 16 and RTX 20, 30, 40 and 50 series cards, along with selected workstation GPUs. Driver support varies by model and build.
+You need **macOS 15 or later on Intel (x86_64)** and a compatible NVIDIA GPU. Install the NVMTL driver separately. NVControl recognizes GeForce GTX 16 and RTX 20, 30, 40 and 50 series cards, along with selected workstation GPUs. Driver support varies by model and build.
 
 1. Quit any running copy of NVControl. Open the DMG and drag **NVControl.app** into **Applications**, or extract the ZIP and move the app there.
 2. Open NVControl. Check the driver status in the sidebar and the GPU name in **Overview**. Press **⌘R** to rescan after a driver change.
