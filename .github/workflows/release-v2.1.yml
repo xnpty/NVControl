@@ -1,0 +1,64 @@
+name: Publish NVControl v2.1
+
+on:
+  push:
+    branches: [main]
+    paths: ['.github/workflows/release-v2.1.yml']
+
+permissions:
+  contents: write
+
+jobs:
+  publish:
+    if: github.repository == 'xnpty/NVControl' && startsWith(github.event.head_commit.message, 'Publish NVControl v2.1')
+    runs-on: macos-26-intel
+    timeout-minutes: 20
+    env:
+      SOURCE: 3a8418c711d4e2f4c4b411fcd6a6d91e281f08de
+      TAG: v2.1
+    steps:
+      - uses: actions/checkout@d23441a48e516b6c34aea4fa41551a30e30af803 # v6
+        with:
+          ref: ${{ env.SOURCE }}
+          persist-credentials: false
+      - name: Test and package the Intel build
+        shell: bash
+        run: |
+          set -euo pipefail
+          test "$(git rev-parse HEAD)" = "$SOURCE"
+          test "$(uname -m)" = x86_64
+          swift test
+          bash scripts/build_app.sh
+          test "v$(plutil -extract CFBundleShortVersionString raw dist/NVControl.app/Contents/Info.plist)" = "$TAG"
+          bash scripts/build_dmg.sh
+          cd dist
+          base="NVControl-${TAG}-macos-x86_64"
+          hdiutil verify "$base.dmg"
+          ditto -x -k "$base.zip" "$RUNNER_TEMP/verify"
+          codesign --verify --deep --strict "$RUNNER_TEMP/verify/NVControl.app"
+          diff -rq NVControl.app "$RUNNER_TEMP/verify/NVControl.app"
+          shasum -a 256 "$base.dmg" "$base.zip" > SHA256SUMS
+      - name: Publish verified assets
+        shell: bash
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          set -euo pipefail
+          cat > "$RUNNER_TEMP/notes.md" <<'NOTES'
+          NVControl v2.1 keeps the original dashboard with three gauges, the live chart and quick presets.
+
+          - NVControl checks the local driver and its configuration when you open the app. Unsupported settings stay read-only.
+          - Basic and Advanced views share a search field. Review staged changes before applying them.
+          - The overview distinguishes physical VRAM from Metal’s per-app working set and shows gaps for missing sensor data.
+          - English is the default. The language menu also offers Vietnamese, Bangla, Russian and Simplified Chinese.
+          - Update & Restart can download and verify future releases and restore the previous app if the new window does not open.
+
+          ## Installation
+
+          Requires macOS 15 or later on Intel (x86_64). Quit NVControl, open the DMG and drag NVControl into Applications. Alternatively, unzip the companion ZIP and replace the app. The app is ad hoc signed. This release does not install or replace your GPU driver.
+
+          Thanks to @Druboo666 for the VRAM and Bangla contributions and @GeekAudio for the original Simplified Chinese translation.
+          NOTES
+          base="dist/NVControl-${TAG}-macos-x86_64"
+          gh release create "$TAG" "$base.dmg" "$base.zip" dist/SHA256SUMS \
+            --target "$SOURCE" --title "NVControl $TAG" --latest --notes-file "$RUNNER_TEMP/notes.md"
