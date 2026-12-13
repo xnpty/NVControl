@@ -42,6 +42,8 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSWindowDelegate, NSMe
     private var agentMenuBarMode: MenuBarDisplayMode = .tempAndUtil
     private var agentPollMode: TelemetryPollMode = .balanced
     private var agentSmi = SmiSnapshot()
+    private var agentLastRequest = 0
+    private var agentLastAppliedRequest = 0
     private var agentKernel = KernelTelemetry()
     private var lastAgentStatusTitle: String?
     private var uiWindowProcess: Process?
@@ -445,12 +447,29 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSWindowDelegate, NSMe
         statusMenu = menu
     }
 
+    /// Menu opens and the background loop can poll at the same time, so a slow request may finish
+    /// after a newer one: drop its reading.
+    private func applyAgentReading(_ snap: SmiSnapshot, request: Int) {
+        guard request > agentLastAppliedRequest else { return }
+        agentLastAppliedRequest = request
+        agentSmi = snap
+    }
+
+    private func nextAgentRequest() -> Int {
+        agentLastRequest += 1
+        return agentLastRequest
+    }
+
     private func agentReadFastTelemetry() {
         agentKernel = SystemAccess.readKernelTelemetry()
-        let iokit = SystemAccess.readIOKitGpuTelemetry()
-        if iokit.available {
-            agentSmi = agentSmi.available ? agentSmi.merged(withFallback: iokit) : iokit
+        // Without the polling loop, agentSmi dates from the last time the menu was open.
+        if !agentPollsInBackground {
+            applyAgentReading(SystemAccess.readIOKitGpuTelemetry(), request: nextAgentRequest())
         }
+    }
+
+    private var agentPollsInBackground: Bool {
+        agentMenuBarMode != .iconOnly && agentPollMode != .onDemand
     }
 
     private func agentStatusTitleText() -> String {
@@ -493,45 +512,45 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSWindowDelegate, NSMe
         agentPollTask = nil
         updateAgentStatusTitle()
 
-        guard agentMenuBarMode != .iconOnly, agentPollMode != .onDemand else {
-            return
-        }
+        guard agentPollsInBackground else { return }
 
         agentPollTask = Task { [weak self] in
-            var tick = 0
             while !Task.isCancelled {
                 guard let self else { return }
-                let needPower = (self.agentMenuBarMode == .tempAndPower)
-                let pollRusdNow = needPower && (tick % 2 == 0)
                 let smiPath = self.agentSmiPath
-                let (k, snap) = await Task.detached(priority: .utility) { [pollRusdNow, smiPath] () -> (KernelTelemetry, SmiSnapshot) in
-                    let kt = SystemAccess.readKernelTelemetry()
-                    if pollRusdNow, let smiPath {
-                        let full = await SystemAccess.pollSmi(smiPath: smiPath, gpuIndex: 0)
-                        return (kt, full)
-                    }
-                    return (kt, SystemAccess.readIOKitGpuTelemetry())
+                let request = self.nextAgentRequest()
+                let (k, snap) = await Task.detached(priority: .utility) {
+                    (SystemAccess.readKernelTelemetry(), await SystemAccess.pollSmi(smiPath: smiPath, gpuIndex: 0))
                 }.value
+                guard !Task.isCancelled else { return }
 
                 if self.agentKernel != k {
                     self.agentKernel = k
                 }
-                if snap.available {
-                    if snap.source == .rusd {
-                        self.agentSmi = snap
-                    } else if self.agentSmi.source == .rusd {
-                        self.agentSmi = self.agentSmi.merged(withFallback: snap)
-                    } else {
-                        self.agentSmi = snap
-                    }
-                }
+                // Replace, never merge: a merge keeps the old value for every field that has one.
+                self.applyAgentReading(snap, request: request)
                 self.updateAgentStatusTitle()
-                tick &+= 1
 
                 let interval = max(self.agentPollMode.activeSysctlSeconds * 2.5, 5.0)
                 try? await Task.sleep(for: .seconds(interval))
             }
         }
+    }
+
+    private func agentMetricsLine(_ l10n: L10n) -> String {
+        var metrics: [String] = []
+        if let t = agentSmi.temperatureC {
+            metrics.append(String(format: "%.0f°C", t))
+        }
+        if let w = agentSmi.powerW {
+            metrics.append(String(format: "%.1fW", w))
+        }
+        if let u = agentSmi.gpuUtilPct {
+            metrics.append("GPU \(u)%")
+        }
+        return metrics.isEmpty
+            ? l10n.t("Telemetry đang chờ tín hiệu GPU", "Waiting for GPU telemetry")
+            : metrics.joined(separator: "  ·  ")
     }
 
     func menuNeedsUpdate(_ menu: NSMenu) {
@@ -548,22 +567,18 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSWindowDelegate, NSMe
         titleItem.isEnabled = false
         menu.addItem(titleItem)
 
-        var metrics: [String] = []
-        if let t = agentSmi.temperatureC {
-            metrics.append(String(format: "%.0f°C", t))
-        }
-        if let w = agentSmi.powerW {
-            metrics.append(String(format: "%.1fW", w))
-        }
-        if let u = agentSmi.gpuUtilPct {
-            metrics.append("GPU \(u)%")
-        }
-        let metricsLine = metrics.isEmpty
-            ? l10n.t("Telemetry đang chờ tín hiệu GPU", "Waiting for GPU telemetry")
-            : metrics.joined(separator: "  ·  ")
-        let mItem = NSMenuItem(title: metricsLine, action: nil, keyEquivalent: "")
+        let mItem = NSMenuItem(title: agentMetricsLine(l10n), action: nil, keyEquivalent: "")
         mItem.isEnabled = false
         menu.addItem(mItem)
+        // IOKit fills the menu at once; nvmtl-smi adds power and the calibrated temperature.
+        let request = nextAgentRequest()
+        Task { [weak self, weak mItem, agentSmiPath] in
+            let snap = await SystemAccess.pollSmi(smiPath: agentSmiPath, gpuIndex: 0)
+            guard let self, snap.available else { return }
+            self.applyAgentReading(snap, request: request)
+            self.updateAgentStatusTitle()
+            mItem?.title = self.agentMetricsLine(l10n)
+        }
 
         let vramStr = !agentKernel.hasVRAMReading ? "— VRAM" : agentKernel.vramBudgetBytes > 0
             ? String(format: "%.0f / %.0f MiB VRAM", agentKernel.vramMappedMiB, agentKernel.vramBudgetMiB)
